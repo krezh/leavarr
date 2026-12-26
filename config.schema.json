@@ -1,0 +1,5372 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "episode_condition": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "downloaded",
+                  "last_watched",
+                  "request_date"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "after",
+                  "before",
+                  "empty",
+                  "newer_than",
+                  "not_empty",
+                  "older_than"
+                ],
+                "enumDescriptions": [
+                  "After a date or another field.",
+                  "Before a date or another field.",
+                  "There is nothing.",
+                  "Less long ago than a length of time.",
+                  "There is something.",
+                  "Longer ago than a length of time."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "downloaded",
+                  "last_watched",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "downloaded",
+                  "last_watched",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "newer_than",
+                  "older_than"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": {
+                "description": "A length of time such as 12h, 30d, 8w, 6mo or 1y.",
+                "pattern": "^(\\d{1,4})(h|d|w|mo|y)$",
+                "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "downloaded",
+                  "last_watched",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "after",
+                  "before"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "downloaded",
+                  "last_watched",
+                  "request_date"
+                ],
+                "enumDescriptions": [
+                  "When Sonarr or Radarr got the file.",
+                  "When anyone last watched it, since Sonarr or Radarr got it. Empty if nobody has.",
+                  "When it was last requested. Empty if nobody has."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A date such as 2026-01-31.",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "patternErrorMessage": "This must be a date such as 2026-01-31.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "newer_episodes",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "empty",
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_empty",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "There is nothing.",
+                  "The same as a value or another field.",
+                  "Less than a value or another field.",
+                  "More than a value or another field.",
+                  "There is something.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "newer_episodes",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "newer_episodes",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "newer_episodes",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ],
+                "enumDescriptions": [
+                  "How many newer episodes have a file. It is 0 for the newest one.",
+                  "How often it was watched, also partly.",
+                  "Its rating, from 0 to 10.",
+                  "The ratio of its torrents, by the lowest.",
+                  "How many days its torrents have seeded, by the one with the least.",
+                  "How many people voted to remove it.",
+                  "The year it is from."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A number.",
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "size"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Less than a value or another field.",
+                  "More than a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "size"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "size"
+                ],
+                "enumDescriptions": [
+                  "How much space its files take."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A size such as 50 GB.",
+                "pattern": "^(\\d+(?:\\.\\d+)?) ?(MB|GB|TB)$",
+                "patternErrorMessage": "This must be a size such as 500 MB, 50 GB or 2 TB.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "quality_profile",
+                  "series_status"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "quality_profile",
+                  "series_status"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "quality_profile",
+                  "series_status"
+                ],
+                "enumDescriptions": [
+                  "Its quality profile in Sonarr or Radarr.",
+                  "Its status in Sonarr, such as ended or continuing."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A text.",
+                "minLength": 1,
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ],
+                "enumDescriptions": [
+                  "Whether Sonarr or Radarr monitors it.",
+                  "Whether anyone requested it in Seerr.",
+                  "Whether any of its torrents still seeds."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "true or false.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "contains_all",
+                  "contains_any",
+                  "empty",
+                  "not_empty"
+                ],
+                "enumDescriptions": [
+                  "Has all of these.",
+                  "Has at least one of these.",
+                  "There is nothing.",
+                  "There is something."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "contains_all",
+                  "contains_any"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ],
+                "enumDescriptions": [
+                  "The collections it is in on the media servers.",
+                  "Its genres.",
+                  "Its labels on the media servers.",
+                  "Its tags in Sonarr or Radarr."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "description": "A text.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "description": "Several texts.",
+                    "items": {
+                      "description": "A text.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ],
+                "description": "A text or a list of texts."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "contains_all",
+                  "contains_any",
+                  "empty",
+                  "not_empty"
+                ],
+                "enumDescriptions": [
+                  "Has all of these.",
+                  "Has at least one of these.",
+                  "There is nothing.",
+                  "There is something."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "contains_all",
+                  "contains_any"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "other"
+                ]
+              },
+              {
+                "required": [
+                  "group"
+                ]
+              }
+            ],
+            "properties": {
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by"
+                ],
+                "enumDescriptions": [
+                  "Everyone who requested it in Seerr.",
+                  "Everyone who voted to remove it.",
+                  "Everyone who finished the movie, or an episode of the series."
+                ],
+                "type": "string"
+              },
+              "value": false
+            }
+          }
+        }
+      ],
+      "dependencies": {
+        "group": [
+          "field"
+        ],
+        "is": [
+          "field"
+        ],
+        "other": [
+          "field"
+        ],
+        "value": [
+          "field"
+        ]
+      },
+      "description": "Either all, any or not with more conditions, or a field to compare.",
+      "oneOf": [
+        {
+          "required": [
+            "all"
+          ]
+        },
+        {
+          "required": [
+            "any"
+          ]
+        },
+        {
+          "required": [
+            "not"
+          ]
+        },
+        {
+          "required": [
+            "field",
+            "is"
+          ]
+        }
+      ],
+      "properties": {
+        "all": {
+          "description": "Every one of these must be true.",
+          "items": {
+            "$ref": "#/definitions/episode_condition"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "any": {
+          "description": "At least one of these must be true.",
+          "items": {
+            "$ref": "#/definitions/episode_condition"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "field": {
+          "description": "What is compared.",
+          "enum": [
+            "collections",
+            "downloaded",
+            "genre",
+            "labels",
+            "last_watched",
+            "monitored",
+            "newer_episodes",
+            "play_count",
+            "quality_profile",
+            "rating",
+            "ratio",
+            "request_date",
+            "requested",
+            "requested_by",
+            "seed_time",
+            "seeding",
+            "series_status",
+            "size",
+            "tags",
+            "voted_by",
+            "votes",
+            "watched_by",
+            "year"
+          ],
+          "enumDescriptions": [
+            "The collections it is in on the media servers.",
+            "When Sonarr or Radarr got the file.",
+            "Its genres.",
+            "Its labels on the media servers.",
+            "When anyone last watched it, since Sonarr or Radarr got it. Empty if nobody has.",
+            "Whether Sonarr or Radarr monitors it.",
+            "How many newer episodes have a file. It is 0 for the newest one.",
+            "How often it was watched, also partly.",
+            "Its quality profile in Sonarr or Radarr.",
+            "Its rating, from 0 to 10.",
+            "The ratio of its torrents, by the lowest.",
+            "When it was last requested. Empty if nobody has.",
+            "Whether anyone requested it in Seerr.",
+            "Everyone who requested it in Seerr.",
+            "How many days its torrents have seeded, by the one with the least.",
+            "Whether any of its torrents still seeds.",
+            "Its status in Sonarr, such as ended or continuing.",
+            "How much space its files take.",
+            "Its tags in Sonarr or Radarr.",
+            "Everyone who voted to remove it.",
+            "How many people voted to remove it.",
+            "Everyone who finished the movie, or an episode of the series.",
+            "The year it is from."
+          ],
+          "type": "string"
+        },
+        "group": {
+          "description": "A group of people to compare with. Groups are made in Leavarr.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "is": {
+          "description": "How it is compared. What is possible depends on the field.",
+          "type": "string"
+        },
+        "not": {
+          "$ref": "#/definitions/episode_condition"
+        },
+        "other": {
+          "description": "Another field to compare with, instead of a value.",
+          "type": "string"
+        },
+        "value": {
+          "description": "What it is compared with."
+        }
+      },
+      "type": "object"
+    },
+    "movie_condition": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "added",
+                  "downloaded",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "after",
+                  "before",
+                  "empty",
+                  "newer_than",
+                  "not_empty",
+                  "older_than"
+                ],
+                "enumDescriptions": [
+                  "After a date or another field.",
+                  "Before a date or another field.",
+                  "There is nothing.",
+                  "Less long ago than a length of time.",
+                  "There is something.",
+                  "Longer ago than a length of time."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "added",
+                  "downloaded",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "added",
+                  "downloaded",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "newer_than",
+                  "older_than"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": {
+                "description": "A length of time such as 12h, 30d, 8w, 6mo or 1y.",
+                "pattern": "^(\\d{1,4})(h|d|w|mo|y)$",
+                "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "added",
+                  "downloaded",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "after",
+                  "before"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "added",
+                  "downloaded",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ],
+                "enumDescriptions": [
+                  "When the media server first got it.",
+                  "When Sonarr or Radarr got the file.",
+                  "When anyone last watched it, since Sonarr or Radarr got it. Empty if nobody has.",
+                  "When it was released or first aired.",
+                  "When it was last requested. Empty if nobody has."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A date such as 2026-01-31.",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "patternErrorMessage": "This must be a date such as 2026-01-31.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "percent_watched",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "empty",
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_empty",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "There is nothing.",
+                  "The same as a value or another field.",
+                  "Less than a value or another field.",
+                  "More than a value or another field.",
+                  "There is something.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "percent_watched",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "percent_watched",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "percent_watched",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ],
+                "enumDescriptions": [
+                  "The furthest anyone got, from 0 to 100.",
+                  "How often it was watched, also partly.",
+                  "Its rating, from 0 to 10.",
+                  "The ratio of its torrents, by the lowest.",
+                  "How many days its torrents have seeded, by the one with the least.",
+                  "How many people voted to remove it.",
+                  "The year it is from."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A number.",
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "size"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Less than a value or another field.",
+                  "More than a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "size"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "size"
+                ],
+                "enumDescriptions": [
+                  "How much space its files take."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A size such as 50 GB.",
+                "pattern": "^(\\d+(?:\\.\\d+)?) ?(MB|GB|TB)$",
+                "patternErrorMessage": "This must be a size such as 500 MB, 50 GB or 2 TB.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "quality_profile",
+                  "resolution"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "quality_profile",
+                  "resolution"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "quality_profile",
+                  "resolution"
+                ],
+                "enumDescriptions": [
+                  "Its quality profile in Sonarr or Radarr.",
+                  "The resolution of the file, such as 1080p."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A text.",
+                "minLength": 1,
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ],
+                "enumDescriptions": [
+                  "Whether Sonarr or Radarr monitors it.",
+                  "Whether anyone requested it in Seerr.",
+                  "Whether any of its torrents still seeds."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "true or false.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "contains_all",
+                  "contains_any",
+                  "empty",
+                  "not_empty"
+                ],
+                "enumDescriptions": [
+                  "Has all of these.",
+                  "Has at least one of these.",
+                  "There is nothing.",
+                  "There is something."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "contains_all",
+                  "contains_any"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ],
+                "enumDescriptions": [
+                  "The collections it is in on the media servers.",
+                  "Its genres.",
+                  "Its labels on the media servers.",
+                  "Its tags in Sonarr or Radarr."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "description": "A text.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "description": "Several texts.",
+                    "items": {
+                      "description": "A text.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ],
+                "description": "A text or a list of texts."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "contains_all",
+                  "contains_any",
+                  "empty",
+                  "not_empty"
+                ],
+                "enumDescriptions": [
+                  "Has all of these.",
+                  "Has at least one of these.",
+                  "There is nothing.",
+                  "There is something."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "contains_all",
+                  "contains_any"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "other"
+                ]
+              },
+              {
+                "required": [
+                  "group"
+                ]
+              }
+            ],
+            "properties": {
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by"
+                ],
+                "enumDescriptions": [
+                  "Everyone who requested it in Seerr.",
+                  "Everyone who voted to remove it.",
+                  "Everyone who finished the movie, or an episode of the series."
+                ],
+                "type": "string"
+              },
+              "value": false
+            }
+          }
+        }
+      ],
+      "dependencies": {
+        "group": [
+          "field"
+        ],
+        "is": [
+          "field"
+        ],
+        "other": [
+          "field"
+        ],
+        "value": [
+          "field"
+        ]
+      },
+      "description": "Either all, any or not with more conditions, or a field to compare.",
+      "oneOf": [
+        {
+          "required": [
+            "all"
+          ]
+        },
+        {
+          "required": [
+            "any"
+          ]
+        },
+        {
+          "required": [
+            "not"
+          ]
+        },
+        {
+          "required": [
+            "field",
+            "is"
+          ]
+        }
+      ],
+      "properties": {
+        "all": {
+          "description": "Every one of these must be true.",
+          "items": {
+            "$ref": "#/definitions/movie_condition"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "any": {
+          "description": "At least one of these must be true.",
+          "items": {
+            "$ref": "#/definitions/movie_condition"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "field": {
+          "description": "What is compared.",
+          "enum": [
+            "added",
+            "collections",
+            "downloaded",
+            "genre",
+            "labels",
+            "last_watched",
+            "monitored",
+            "percent_watched",
+            "play_count",
+            "quality_profile",
+            "rating",
+            "ratio",
+            "release_date",
+            "request_date",
+            "requested",
+            "requested_by",
+            "resolution",
+            "seed_time",
+            "seeding",
+            "size",
+            "tags",
+            "voted_by",
+            "votes",
+            "watched_by",
+            "year"
+          ],
+          "enumDescriptions": [
+            "When the media server first got it.",
+            "The collections it is in on the media servers.",
+            "When Sonarr or Radarr got the file.",
+            "Its genres.",
+            "Its labels on the media servers.",
+            "When anyone last watched it, since Sonarr or Radarr got it. Empty if nobody has.",
+            "Whether Sonarr or Radarr monitors it.",
+            "The furthest anyone got, from 0 to 100.",
+            "How often it was watched, also partly.",
+            "Its quality profile in Sonarr or Radarr.",
+            "Its rating, from 0 to 10.",
+            "The ratio of its torrents, by the lowest.",
+            "When it was released or first aired.",
+            "When it was last requested. Empty if nobody has.",
+            "Whether anyone requested it in Seerr.",
+            "Everyone who requested it in Seerr.",
+            "The resolution of the file, such as 1080p.",
+            "How many days its torrents have seeded, by the one with the least.",
+            "Whether any of its torrents still seeds.",
+            "How much space its files take.",
+            "Its tags in Sonarr or Radarr.",
+            "Everyone who voted to remove it.",
+            "How many people voted to remove it.",
+            "Everyone who finished the movie, or an episode of the series.",
+            "The year it is from."
+          ],
+          "type": "string"
+        },
+        "group": {
+          "description": "A group of people to compare with. Groups are made in Leavarr.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "is": {
+          "description": "How it is compared. What is possible depends on the field.",
+          "type": "string"
+        },
+        "not": {
+          "$ref": "#/definitions/movie_condition"
+        },
+        "other": {
+          "description": "Another field to compare with, instead of a value.",
+          "type": "string"
+        },
+        "value": {
+          "description": "What it is compared with."
+        }
+      },
+      "type": "object"
+    },
+    "rule": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "for": {
+                "const": "movies"
+              }
+            },
+            "required": [
+              "for"
+            ]
+          },
+          "then": {
+            "properties": {
+              "manager": {
+                "description": "The Radarr connection that has the movies.",
+                "pattern": "^radarr/.",
+                "patternErrorMessage": "A rule for movies needs a radarr connection, such as radarr/main.",
+                "type": "string"
+              },
+              "returning_series": false,
+              "when": {
+                "$ref": "#/definitions/movie_condition"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "for": {
+                "const": "series"
+              }
+            },
+            "required": [
+              "for"
+            ]
+          },
+          "then": {
+            "properties": {
+              "manager": {
+                "description": "The Sonarr connection that has the series.",
+                "pattern": "^sonarr/.",
+                "patternErrorMessage": "A rule for series needs a sonarr connection, such as sonarr/main.",
+                "type": "string"
+              },
+              "when": {
+                "$ref": "#/definitions/series_condition"
+              }
+            },
+            "required": [
+              "returning_series"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "for": {
+                "const": "seasons"
+              }
+            },
+            "required": [
+              "for"
+            ]
+          },
+          "then": {
+            "properties": {
+              "manager": {
+                "description": "The Sonarr connection that has the series.",
+                "pattern": "^sonarr/.",
+                "patternErrorMessage": "A rule for seasons needs a sonarr connection, such as sonarr/main.",
+                "type": "string"
+              },
+              "not_in_manager": {
+                "description": "What happens to a series that isn't in Sonarr.",
+                "enum": [
+                  "skip"
+                ],
+                "enumDescriptions": [
+                  "The series stays."
+                ],
+                "type": "string"
+              },
+              "returning_series": false,
+              "steps": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "description": "A step.",
+                      "enum": [
+                        "delete",
+                        "show_time_left"
+                      ],
+                      "enumDescriptions": [
+                        "Delete it from Sonarr or Radarr together with its files.",
+                        "Show on its poster when it leaves. Needs time_left_icon."
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "add_to_collection": true
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              },
+              "still_seeding": {
+                "description": "What happens while a torrent of the series still seeds.",
+                "enum": [
+                  "wait",
+                  "ignore"
+                ],
+                "enumDescriptions": [
+                  "Everything stays until it is done.",
+                  "The torrent stays as it is."
+                ],
+                "type": "string"
+              },
+              "when": {
+                "$ref": "#/definitions/season_condition"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "for": {
+                "const": "episodes"
+              }
+            },
+            "required": [
+              "for"
+            ]
+          },
+          "then": {
+            "properties": {
+              "manager": {
+                "description": "The Sonarr connection that has the series.",
+                "pattern": "^sonarr/.",
+                "patternErrorMessage": "A rule for episodes needs a sonarr connection, such as sonarr/main.",
+                "type": "string"
+              },
+              "not_in_manager": {
+                "description": "What happens to a series that isn't in Sonarr.",
+                "enum": [
+                  "skip"
+                ],
+                "enumDescriptions": [
+                  "The series stays."
+                ],
+                "type": "string"
+              },
+              "returning_series": false,
+              "steps": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "description": "A step.",
+                      "enum": [
+                        "delete"
+                      ],
+                      "enumDescriptions": [
+                        "Delete it from Sonarr or Radarr together with its files."
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "add_to_collection": true
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              },
+              "still_seeding": {
+                "description": "What happens while a torrent of the series still seeds.",
+                "enum": [
+                  "wait",
+                  "ignore"
+                ],
+                "enumDescriptions": [
+                  "Everything stays until it is done.",
+                  "The torrent stays as it is."
+                ],
+                "type": "string"
+              },
+              "when": {
+                "$ref": "#/definitions/episode_condition"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Selects titles and says what to do with them.",
+      "properties": {
+        "for": {
+          "description": "What the rule is about.",
+          "enum": [
+            "movies",
+            "series",
+            "seasons",
+            "episodes"
+          ],
+          "enumDescriptions": [
+            "Movies in Radarr.",
+            "Whole series in Sonarr.",
+            "Seasons in Sonarr. The series stays.",
+            "Episodes in Sonarr. The series stays."
+          ],
+          "type": "string"
+        },
+        "grace_period": {
+          "description": "How long a title must match before it leaves, such as 60d. Units are h, d, w, mo and y.",
+          "pattern": "^(\\d{1,4})(h|d|w|mo|y)$",
+          "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+          "type": "string"
+        },
+        "libraries": {
+          "additionalProperties": false,
+          "description": "The libraries the rule covers. It needs include, exclude or both.",
+          "minProperties": 1,
+          "properties": {
+            "exclude": {
+              "description": "Never these libraries.",
+              "items": {
+                "description": "A name with * and ? as wildcards, or a regular expression between slashes. Case doesn't matter.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "include": {
+              "description": "Only these libraries. Without it, all of them.",
+              "items": {
+                "description": "A name with * and ? as wildcards, or a regular expression between slashes. Case doesn't matter.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "manager": {
+          "description": "The Sonarr or Radarr connection that has the titles, such as radarr/main.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "missing_watch_data": {
+          "description": "What happens when it isn't known who watched a title.",
+          "enum": [
+            "skip",
+            "count_as_unwatched"
+          ],
+          "enumDescriptions": [
+            "The title stays.",
+            "It counts as never watched."
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "The name of the rule. Changing it starts every grace period again.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "not_in_manager": {
+          "description": "What happens to a title that isn't in the manager.",
+          "enum": [
+            "skip",
+            "delete_from_server"
+          ],
+          "enumDescriptions": [
+            "The title stays.",
+            "The media server deletes it."
+          ],
+          "type": "string"
+        },
+        "returning_series": {
+          "description": "What happens to a series that gets more episodes. Only for series.",
+          "enum": [
+            "wait",
+            "ignore"
+          ],
+          "enumDescriptions": [
+            "The series stays.",
+            "It can leave anyway."
+          ],
+          "type": "string"
+        },
+        "servers": {
+          "description": "The media servers whose titles and views count.",
+          "items": {
+            "description": "The name of a media server connection, such as plex/main.",
+            "pattern": "^(plex|jellyfin)/.",
+            "patternErrorMessage": "This must be a plex or jellyfin connection, such as plex/main.",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "steps": {
+          "description": "What happens to a title that leaves.",
+          "items": {
+            "anyOf": [
+              {
+                "description": "A step.",
+                "enum": [
+                  "delete",
+                  "remove_from_seerr",
+                  "add_import_exclusion",
+                  "show_time_left"
+                ],
+                "enumDescriptions": [
+                  "Delete it from Sonarr or Radarr together with its files.",
+                  "Remove it from Seerr, so it can be requested again.",
+                  "Keep import lists from adding it again.",
+                  "Show on its poster when it leaves. Needs time_left_icon."
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A step with a value.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "add_tag": {
+                    "description": "Add a tag in Sonarr or Radarr.",
+                    "pattern": "^[a-z0-9-]+$",
+                    "patternErrorMessage": "A tag may only have lowercase letters, numbers and -.",
+                    "type": "string"
+                  },
+                  "add_to_collection": {
+                    "description": "Show it in this collection while it waits.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "set_quality_profile": {
+                    "description": "Change its quality profile in Sonarr or Radarr.",
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "still_seeding": {
+          "description": "What happens while a torrent of the title still seeds.",
+          "enum": [
+            "wait",
+            "remove_torrent",
+            "ignore"
+          ],
+          "enumDescriptions": [
+            "The title stays until it is done.",
+            "The torrent is removed too.",
+            "The torrent stays as it is."
+          ],
+          "type": "string"
+        },
+        "when": {
+          "description": "Which titles match."
+        }
+      },
+      "required": [
+        "name",
+        "for",
+        "servers",
+        "libraries",
+        "manager",
+        "grace_period",
+        "missing_watch_data",
+        "not_in_manager",
+        "still_seeding",
+        "steps",
+        "when"
+      ],
+      "type": "object"
+    },
+    "season_condition": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "last_episode_added",
+                  "last_watched",
+                  "request_date"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "after",
+                  "before",
+                  "empty",
+                  "newer_than",
+                  "not_empty",
+                  "older_than"
+                ],
+                "enumDescriptions": [
+                  "After a date or another field.",
+                  "Before a date or another field.",
+                  "There is nothing.",
+                  "Less long ago than a length of time.",
+                  "There is something.",
+                  "Longer ago than a length of time."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "last_episode_added",
+                  "last_watched",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "last_episode_added",
+                  "last_watched",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "newer_than",
+                  "older_than"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": {
+                "description": "A length of time such as 12h, 30d, 8w, 6mo or 1y.",
+                "pattern": "^(\\d{1,4})(h|d|w|mo|y)$",
+                "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "last_episode_added",
+                  "last_watched",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "after",
+                  "before"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "last_episode_added",
+                  "last_watched",
+                  "request_date"
+                ],
+                "enumDescriptions": [
+                  "When Sonarr last got an episode.",
+                  "When anyone last watched it, since Sonarr or Radarr got it. Empty if nobody has.",
+                  "When it was last requested. Empty if nobody has."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A date such as 2026-01-31.",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "patternErrorMessage": "This must be a date such as 2026-01-31.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "episodes_watched",
+                  "newer_seasons",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "empty",
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_empty",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "There is nothing.",
+                  "The same as a value or another field.",
+                  "Less than a value or another field.",
+                  "More than a value or another field.",
+                  "There is something.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "episodes_watched",
+                  "newer_seasons",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "episodes_watched",
+                  "newer_seasons",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "episodes_watched",
+                  "newer_seasons",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ],
+                "enumDescriptions": [
+                  "How many different episodes anyone has watched.",
+                  "How many newer seasons have files. It is 0 for the newest one.",
+                  "How often it was watched, also partly.",
+                  "Its rating, from 0 to 10.",
+                  "The ratio of its torrents, by the lowest.",
+                  "How many days its torrents have seeded, by the one with the least.",
+                  "How many people voted to remove it.",
+                  "The year it is from."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A number.",
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "size"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Less than a value or another field.",
+                  "More than a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "size"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "size"
+                ],
+                "enumDescriptions": [
+                  "How much space its files take."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A size such as 50 GB.",
+                "pattern": "^(\\d+(?:\\.\\d+)?) ?(MB|GB|TB)$",
+                "patternErrorMessage": "This must be a size such as 500 MB, 50 GB or 2 TB.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "quality_profile",
+                  "series_status"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "quality_profile",
+                  "series_status"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "quality_profile",
+                  "series_status"
+                ],
+                "enumDescriptions": [
+                  "Its quality profile in Sonarr or Radarr.",
+                  "Its status in Sonarr, such as ended or continuing."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A text.",
+                "minLength": 1,
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ],
+                "enumDescriptions": [
+                  "Whether Sonarr or Radarr monitors it.",
+                  "Whether anyone requested it in Seerr.",
+                  "Whether any of its torrents still seeds."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "true or false.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "contains_all",
+                  "contains_any",
+                  "empty",
+                  "not_empty"
+                ],
+                "enumDescriptions": [
+                  "Has all of these.",
+                  "Has at least one of these.",
+                  "There is nothing.",
+                  "There is something."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "contains_all",
+                  "contains_any"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ],
+                "enumDescriptions": [
+                  "The collections it is in on the media servers.",
+                  "Its genres.",
+                  "Its labels on the media servers.",
+                  "Its tags in Sonarr or Radarr."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "description": "A text.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "description": "Several texts.",
+                    "items": {
+                      "description": "A text.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ],
+                "description": "A text or a list of texts."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by",
+                  "watched_every_episode"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "contains_all",
+                  "contains_any",
+                  "empty",
+                  "not_empty"
+                ],
+                "enumDescriptions": [
+                  "Has all of these.",
+                  "Has at least one of these.",
+                  "There is nothing.",
+                  "There is something."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by",
+                  "watched_every_episode"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by",
+                  "watched_every_episode"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "contains_all",
+                  "contains_any"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "other"
+                ]
+              },
+              {
+                "required": [
+                  "group"
+                ]
+              }
+            ],
+            "properties": {
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by",
+                  "watched_every_episode"
+                ],
+                "enumDescriptions": [
+                  "Everyone who requested it in Seerr.",
+                  "Everyone who voted to remove it.",
+                  "Everyone who finished the movie, or an episode of the series.",
+                  "Everyone who has watched every episode that is there."
+                ],
+                "type": "string"
+              },
+              "value": false
+            }
+          }
+        }
+      ],
+      "dependencies": {
+        "group": [
+          "field"
+        ],
+        "is": [
+          "field"
+        ],
+        "other": [
+          "field"
+        ],
+        "value": [
+          "field"
+        ]
+      },
+      "description": "Either all, any or not with more conditions, or a field to compare.",
+      "oneOf": [
+        {
+          "required": [
+            "all"
+          ]
+        },
+        {
+          "required": [
+            "any"
+          ]
+        },
+        {
+          "required": [
+            "not"
+          ]
+        },
+        {
+          "required": [
+            "field",
+            "is"
+          ]
+        }
+      ],
+      "properties": {
+        "all": {
+          "description": "Every one of these must be true.",
+          "items": {
+            "$ref": "#/definitions/season_condition"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "any": {
+          "description": "At least one of these must be true.",
+          "items": {
+            "$ref": "#/definitions/season_condition"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "field": {
+          "description": "What is compared.",
+          "enum": [
+            "collections",
+            "episodes_watched",
+            "genre",
+            "labels",
+            "last_episode_added",
+            "last_watched",
+            "monitored",
+            "newer_seasons",
+            "play_count",
+            "quality_profile",
+            "rating",
+            "ratio",
+            "request_date",
+            "requested",
+            "requested_by",
+            "seed_time",
+            "seeding",
+            "series_status",
+            "size",
+            "tags",
+            "voted_by",
+            "votes",
+            "watched_by",
+            "watched_every_episode",
+            "year"
+          ],
+          "enumDescriptions": [
+            "The collections it is in on the media servers.",
+            "How many different episodes anyone has watched.",
+            "Its genres.",
+            "Its labels on the media servers.",
+            "When Sonarr last got an episode.",
+            "When anyone last watched it, since Sonarr or Radarr got it. Empty if nobody has.",
+            "Whether Sonarr or Radarr monitors it.",
+            "How many newer seasons have files. It is 0 for the newest one.",
+            "How often it was watched, also partly.",
+            "Its quality profile in Sonarr or Radarr.",
+            "Its rating, from 0 to 10.",
+            "The ratio of its torrents, by the lowest.",
+            "When it was last requested. Empty if nobody has.",
+            "Whether anyone requested it in Seerr.",
+            "Everyone who requested it in Seerr.",
+            "How many days its torrents have seeded, by the one with the least.",
+            "Whether any of its torrents still seeds.",
+            "Its status in Sonarr, such as ended or continuing.",
+            "How much space its files take.",
+            "Its tags in Sonarr or Radarr.",
+            "Everyone who voted to remove it.",
+            "How many people voted to remove it.",
+            "Everyone who finished the movie, or an episode of the series.",
+            "Everyone who has watched every episode that is there.",
+            "The year it is from."
+          ],
+          "type": "string"
+        },
+        "group": {
+          "description": "A group of people to compare with. Groups are made in Leavarr.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "is": {
+          "description": "How it is compared. What is possible depends on the field.",
+          "type": "string"
+        },
+        "not": {
+          "$ref": "#/definitions/season_condition"
+        },
+        "other": {
+          "description": "Another field to compare with, instead of a value.",
+          "type": "string"
+        },
+        "value": {
+          "description": "What it is compared with."
+        }
+      },
+      "type": "object"
+    },
+    "series_condition": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "added",
+                  "last_episode_added",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "after",
+                  "before",
+                  "empty",
+                  "newer_than",
+                  "not_empty",
+                  "older_than"
+                ],
+                "enumDescriptions": [
+                  "After a date or another field.",
+                  "Before a date or another field.",
+                  "There is nothing.",
+                  "Less long ago than a length of time.",
+                  "There is something.",
+                  "Longer ago than a length of time."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "added",
+                  "last_episode_added",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "added",
+                  "last_episode_added",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "newer_than",
+                  "older_than"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": {
+                "description": "A length of time such as 12h, 30d, 8w, 6mo or 1y.",
+                "pattern": "^(\\d{1,4})(h|d|w|mo|y)$",
+                "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "added",
+                  "last_episode_added",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "after",
+                  "before"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "added",
+                  "last_episode_added",
+                  "last_watched",
+                  "release_date",
+                  "request_date"
+                ],
+                "enumDescriptions": [
+                  "When the media server first got it.",
+                  "When Sonarr last got an episode.",
+                  "When anyone last watched it, since Sonarr or Radarr got it. Empty if nobody has.",
+                  "When it was released or first aired.",
+                  "When it was last requested. Empty if nobody has."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A date such as 2026-01-31.",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "patternErrorMessage": "This must be a date such as 2026-01-31.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "episodes_watched",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "empty",
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_empty",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "There is nothing.",
+                  "The same as a value or another field.",
+                  "Less than a value or another field.",
+                  "More than a value or another field.",
+                  "There is something.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "episodes_watched",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "episodes_watched",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "episodes_watched",
+                  "play_count",
+                  "rating",
+                  "ratio",
+                  "seed_time",
+                  "votes",
+                  "year"
+                ],
+                "enumDescriptions": [
+                  "How many different episodes anyone has watched.",
+                  "How often it was watched, also partly.",
+                  "Its rating, from 0 to 10.",
+                  "The ratio of its torrents, by the lowest.",
+                  "How many days its torrents have seeded, by the one with the least.",
+                  "How many people voted to remove it.",
+                  "The year it is from."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A number.",
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "size"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Less than a value or another field.",
+                  "More than a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "size"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "less_than",
+                  "more_than",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "size"
+                ],
+                "enumDescriptions": [
+                  "How much space its files take."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A size such as 50 GB.",
+                "pattern": "^(\\d+(?:\\.\\d+)?) ?(MB|GB|TB)$",
+                "patternErrorMessage": "This must be a size such as 500 MB, 50 GB or 2 TB.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "quality_profile",
+                  "series_status"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "quality_profile",
+                  "series_status"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "quality_profile",
+                  "series_status"
+                ],
+                "enumDescriptions": [
+                  "Its quality profile in Sonarr or Radarr.",
+                  "Its status in Sonarr, such as ended or continuing."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A text.",
+                "minLength": 1,
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ],
+                "enumDescriptions": [
+                  "The same as a value or another field.",
+                  "Not the same as a value or another field."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "equals",
+                  "not_equals"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "monitored",
+                  "requested",
+                  "seeding"
+                ],
+                "enumDescriptions": [
+                  "Whether Sonarr or Radarr monitors it.",
+                  "Whether anyone requested it in Seerr.",
+                  "Whether any of its torrents still seeds."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "true or false.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "contains_all",
+                  "contains_any",
+                  "empty",
+                  "not_empty"
+                ],
+                "enumDescriptions": [
+                  "Has all of these.",
+                  "Has at least one of these.",
+                  "There is nothing.",
+                  "There is something."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "contains_all",
+                  "contains_any"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "other"
+                ]
+              }
+            ],
+            "properties": {
+              "group": false,
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "collections",
+                  "genre",
+                  "labels",
+                  "tags"
+                ],
+                "enumDescriptions": [
+                  "The collections it is in on the media servers.",
+                  "Its genres.",
+                  "Its labels on the media servers.",
+                  "Its tags in Sonarr or Radarr."
+                ],
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "description": "A text.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "description": "Several texts.",
+                    "items": {
+                      "description": "A text.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ],
+                "description": "A text or a list of texts."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by",
+                  "watched_every_episode"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is": {
+                "description": "How it is compared.",
+                "enum": [
+                  "contains_all",
+                  "contains_any",
+                  "empty",
+                  "not_empty"
+                ],
+                "enumDescriptions": [
+                  "Has all of these.",
+                  "Has at least one of these.",
+                  "There is nothing.",
+                  "There is something."
+                ],
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by",
+                  "watched_every_episode"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "empty",
+                  "not_empty"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "properties": {
+              "group": false,
+              "other": false,
+              "value": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "field": {
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by",
+                  "watched_every_episode"
+                ]
+              },
+              "is": {
+                "enum": [
+                  "contains_all",
+                  "contains_any"
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "is"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "other"
+                ]
+              },
+              {
+                "required": [
+                  "group"
+                ]
+              }
+            ],
+            "properties": {
+              "other": {
+                "description": "Another field to compare with.",
+                "enum": [
+                  "requested_by",
+                  "voted_by",
+                  "watched_by",
+                  "watched_every_episode"
+                ],
+                "enumDescriptions": [
+                  "Everyone who requested it in Seerr.",
+                  "Everyone who voted to remove it.",
+                  "Everyone who finished the movie, or an episode of the series.",
+                  "Everyone who has watched every episode that is there."
+                ],
+                "type": "string"
+              },
+              "value": false
+            }
+          }
+        }
+      ],
+      "dependencies": {
+        "group": [
+          "field"
+        ],
+        "is": [
+          "field"
+        ],
+        "other": [
+          "field"
+        ],
+        "value": [
+          "field"
+        ]
+      },
+      "description": "Either all, any or not with more conditions, or a field to compare.",
+      "oneOf": [
+        {
+          "required": [
+            "all"
+          ]
+        },
+        {
+          "required": [
+            "any"
+          ]
+        },
+        {
+          "required": [
+            "not"
+          ]
+        },
+        {
+          "required": [
+            "field",
+            "is"
+          ]
+        }
+      ],
+      "properties": {
+        "all": {
+          "description": "Every one of these must be true.",
+          "items": {
+            "$ref": "#/definitions/series_condition"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "any": {
+          "description": "At least one of these must be true.",
+          "items": {
+            "$ref": "#/definitions/series_condition"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "field": {
+          "description": "What is compared.",
+          "enum": [
+            "added",
+            "collections",
+            "episodes_watched",
+            "genre",
+            "labels",
+            "last_episode_added",
+            "last_watched",
+            "monitored",
+            "play_count",
+            "quality_profile",
+            "rating",
+            "ratio",
+            "release_date",
+            "request_date",
+            "requested",
+            "requested_by",
+            "seed_time",
+            "seeding",
+            "series_status",
+            "size",
+            "tags",
+            "voted_by",
+            "votes",
+            "watched_by",
+            "watched_every_episode",
+            "year"
+          ],
+          "enumDescriptions": [
+            "When the media server first got it.",
+            "The collections it is in on the media servers.",
+            "How many different episodes anyone has watched.",
+            "Its genres.",
+            "Its labels on the media servers.",
+            "When Sonarr last got an episode.",
+            "When anyone last watched it, since Sonarr or Radarr got it. Empty if nobody has.",
+            "Whether Sonarr or Radarr monitors it.",
+            "How often it was watched, also partly.",
+            "Its quality profile in Sonarr or Radarr.",
+            "Its rating, from 0 to 10.",
+            "The ratio of its torrents, by the lowest.",
+            "When it was released or first aired.",
+            "When it was last requested. Empty if nobody has.",
+            "Whether anyone requested it in Seerr.",
+            "Everyone who requested it in Seerr.",
+            "How many days its torrents have seeded, by the one with the least.",
+            "Whether any of its torrents still seeds.",
+            "Its status in Sonarr, such as ended or continuing.",
+            "How much space its files take.",
+            "Its tags in Sonarr or Radarr.",
+            "Everyone who voted to remove it.",
+            "How many people voted to remove it.",
+            "Everyone who finished the movie, or an episode of the series.",
+            "Everyone who has watched every episode that is there.",
+            "The year it is from."
+          ],
+          "type": "string"
+        },
+        "group": {
+          "description": "A group of people to compare with. Groups are made in Leavarr.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "is": {
+          "description": "How it is compared. What is possible depends on the field.",
+          "type": "string"
+        },
+        "not": {
+          "$ref": "#/definitions/series_condition"
+        },
+        "other": {
+          "description": "Another field to compare with, instead of a value.",
+          "type": "string"
+        },
+        "value": {
+          "description": "What it is compared with."
+        }
+      },
+      "type": "object"
+    }
+  },
+  "dependencies": {
+    "removal": [
+      "load_every"
+    ],
+    "time_left_icon": [
+      "removal"
+    ]
+  },
+  "description": "The config file of Leavarr.",
+  "properties": {
+    "connections": {
+      "additionalProperties": false,
+      "description": "The services Leavarr talks to.",
+      "properties": {
+        "jellyfin": {
+          "description": "The jellyfin servers.",
+          "items": {
+            "additionalProperties": false,
+            "description": "A jellyfin server.",
+            "properties": {
+              "api_key": {
+                "additionalProperties": false,
+                "description": "Its API key. The config only says where the secret is.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "env": {
+                    "description": "The name of an environment variable with the secret.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The absolute path of a file with the secret.",
+                    "pattern": "^/",
+                    "patternErrorMessage": "This must be an absolute path.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": {
+                "description": "A name that is unique among the jellyfin servers. Rules use it as jellyfin/name.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "description": "Where Leavarr reaches it, such as http://host:port.",
+                "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "api_key"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "plex": {
+          "description": "The plex servers.",
+          "items": {
+            "additionalProperties": false,
+            "description": "A plex server.",
+            "properties": {
+              "api_key": {
+                "additionalProperties": false,
+                "description": "Its API key. The config only says where the secret is.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "env": {
+                    "description": "The name of an environment variable with the secret.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The absolute path of a file with the secret.",
+                    "pattern": "^/",
+                    "patternErrorMessage": "This must be an absolute path.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": {
+                "description": "A name that is unique among the plex servers. Rules use it as plex/name.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "description": "Where Leavarr reaches it, such as http://host:port.",
+                "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "api_key"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "qbittorrent": {
+          "description": "The qbittorrent servers.",
+          "items": {
+            "additionalProperties": false,
+            "description": "A qbittorrent server.",
+            "properties": {
+              "api_key": {
+                "additionalProperties": false,
+                "description": "Its API key. The config only says where the secret is.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "env": {
+                    "description": "The name of an environment variable with the secret.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The absolute path of a file with the secret.",
+                    "pattern": "^/",
+                    "patternErrorMessage": "This must be an absolute path.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": {
+                "description": "A name that is unique among the qbittorrent servers. Rules use it as qbittorrent/name.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "description": "Where Leavarr reaches it, such as http://host:port.",
+                "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "api_key"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "radarr": {
+          "description": "The radarr servers.",
+          "items": {
+            "additionalProperties": false,
+            "description": "A radarr server.",
+            "properties": {
+              "api_key": {
+                "additionalProperties": false,
+                "description": "Its API key. The config only says where the secret is.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "env": {
+                    "description": "The name of an environment variable with the secret.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The absolute path of a file with the secret.",
+                    "pattern": "^/",
+                    "patternErrorMessage": "This must be an absolute path.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": {
+                "description": "A name that is unique among the radarr servers. Rules use it as radarr/name.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "description": "Where Leavarr reaches it, such as http://host:port.",
+                "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "api_key"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "seerr": {
+          "description": "The seerr servers.",
+          "items": {
+            "additionalProperties": false,
+            "description": "A seerr server.",
+            "properties": {
+              "api_key": {
+                "additionalProperties": false,
+                "description": "Its API key. The config only says where the secret is.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "env": {
+                    "description": "The name of an environment variable with the secret.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The absolute path of a file with the secret.",
+                    "pattern": "^/",
+                    "patternErrorMessage": "This must be an absolute path.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": {
+                "description": "A name that is unique among the seerr servers. Rules use it as seerr/name.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "description": "Where Leavarr reaches it, such as http://host:port.",
+                "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "api_key"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "sonarr": {
+          "description": "The sonarr servers.",
+          "items": {
+            "additionalProperties": false,
+            "description": "A sonarr server.",
+            "properties": {
+              "api_key": {
+                "additionalProperties": false,
+                "description": "Its API key. The config only says where the secret is.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "env": {
+                    "description": "The name of an environment variable with the secret.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The absolute path of a file with the secret.",
+                    "pattern": "^/",
+                    "patternErrorMessage": "This must be an absolute path.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": {
+                "description": "A name that is unique among the sonarr servers. Rules use it as sonarr/name.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "description": "Where Leavarr reaches it, such as http://host:port.",
+                "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "api_key"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "tracearr": {
+          "description": "The tracearr servers.",
+          "items": {
+            "additionalProperties": false,
+            "description": "A tracearr server.",
+            "properties": {
+              "api_key": {
+                "additionalProperties": false,
+                "description": "Its API key. The config only says where the secret is.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "env": {
+                    "description": "The name of an environment variable with the secret.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The absolute path of a file with the secret.",
+                    "pattern": "^/",
+                    "patternErrorMessage": "This must be an absolute path.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": {
+                "description": "A name that is unique among the tracearr servers. Rules use it as tracearr/name.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "description": "Where Leavarr reaches it, such as http://host:port.",
+                "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "api_key"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "database": {
+      "additionalProperties": false,
+      "description": "The PostgreSQL database that keeps all data.",
+      "properties": {
+        "url": {
+          "additionalProperties": false,
+          "description": "The URL with the login. The config only says where the secret is.",
+          "maxProperties": 1,
+          "minProperties": 1,
+          "properties": {
+            "env": {
+              "description": "The name of an environment variable with the secret.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "file": {
+              "description": "The absolute path of a file with the secret.",
+              "pattern": "^/",
+              "patternErrorMessage": "This must be an absolute path.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "load_every": {
+      "description": "How often everything loads again, such as 2h. Without it, only at the start and when an admin asks.",
+      "pattern": "^0{0,3}[1-9]\\d{0,3}(h|d|w|mo|y)$",
+      "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+      "type": "string"
+    },
+    "notifications": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "leavarr"
+          ]
+        },
+        {
+          "required": [
+            "discord"
+          ]
+        },
+        {
+          "required": [
+            "gotify"
+          ]
+        }
+      ],
+      "dependencies": {
+        "discord_users": [
+          "leavarr"
+        ]
+      },
+      "description": "Says what is sent where.",
+      "properties": {
+        "discord": {
+          "description": "Discord channels.",
+          "items": {
+            "additionalProperties": false,
+            "description": "A channel.",
+            "properties": {
+              "name": {
+                "description": "A name that is unique among the channels.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "send": {
+                "description": "What is sent here.",
+                "items": {
+                  "description": "What is sent.",
+                  "enum": [
+                    "leaving",
+                    "protection_ending",
+                    "protection_decided",
+                    "protection_requested",
+                    "limit_reached",
+                    "failed"
+                  ],
+                  "enumDescriptions": [
+                    "A title that someone requested leaves soon. Needs leaving_before and removal.",
+                    "A protection ends soon. Needs ending_before.",
+                    "An admin approved or denied a protection.",
+                    "Someone wants to protect a title. For admins.",
+                    "More is due than one run may remove. For admins. Needs removal.",
+                    "A removal or a connection failed. For admins."
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "webhook": {
+                "additionalProperties": false,
+                "description": "The URL of the channel's webhook. The config only says where the secret is.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "env": {
+                    "description": "The name of an environment variable with the secret.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The absolute path of a file with the secret.",
+                    "pattern": "^/",
+                    "patternErrorMessage": "This must be an absolute path.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "name",
+              "webhook",
+              "send"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "discord_users": {
+          "additionalProperties": false,
+          "description": "Private messages to people who connected their Discord account, from the bot of a Discord application. Needs leavarr and sign_in.",
+          "properties": {
+            "bot_token": {
+              "additionalProperties": false,
+              "description": "The token of the application's bot. The config only says where the secret is.",
+              "maxProperties": 1,
+              "minProperties": 1,
+              "properties": {
+                "env": {
+                  "description": "The name of an environment variable with the secret.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "file": {
+                  "description": "The absolute path of a file with the secret.",
+                  "pattern": "^/",
+                  "patternErrorMessage": "This must be an absolute path.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "client_id": {
+              "description": "The client ID of the application, in quotes.",
+              "pattern": "^[0-9]+$",
+              "patternErrorMessage": "This must be a number in quotes.",
+              "type": "string"
+            },
+            "client_secret": {
+              "additionalProperties": false,
+              "description": "The client secret of the application. The config only says where the secret is.",
+              "maxProperties": 1,
+              "minProperties": 1,
+              "properties": {
+                "env": {
+                  "description": "The name of an environment variable with the secret.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "file": {
+                  "description": "The absolute path of a file with the secret.",
+                  "pattern": "^/",
+                  "patternErrorMessage": "This must be an absolute path.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "send": {
+              "description": "What people hear about.",
+              "items": {
+                "description": "What is sent.",
+                "enum": [
+                  "leaving",
+                  "protection_ending",
+                  "protection_decided"
+                ],
+                "enumDescriptions": [
+                  "A title that someone requested leaves soon. Needs leaving_before and removal.",
+                  "A protection ends soon. Needs ending_before.",
+                  "An admin approved or denied a protection."
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "client_id",
+            "client_secret",
+            "bot_token",
+            "send"
+          ],
+          "type": "object"
+        },
+        "ending_before": {
+          "description": "How long before a protection ends people hear about it, such as 3d.",
+          "pattern": "^0{0,3}[1-9]\\d{0,3}(h|d|w|mo|y)$",
+          "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+          "type": "string"
+        },
+        "gotify": {
+          "description": "Gotify applications.",
+          "items": {
+            "additionalProperties": false,
+            "description": "An application.",
+            "properties": {
+              "name": {
+                "description": "A name that is unique among the applications.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "send": {
+                "description": "What is sent here.",
+                "items": {
+                  "description": "What is sent.",
+                  "enum": [
+                    "leaving",
+                    "protection_ending",
+                    "protection_decided",
+                    "protection_requested",
+                    "limit_reached",
+                    "failed"
+                  ],
+                  "enumDescriptions": [
+                    "A title that someone requested leaves soon. Needs leaving_before and removal.",
+                    "A protection ends soon. Needs ending_before.",
+                    "An admin approved or denied a protection.",
+                    "Someone wants to protect a title. For admins.",
+                    "More is due than one run may remove. For admins. Needs removal.",
+                    "A removal or a connection failed. For admins."
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "token": {
+                "additionalProperties": false,
+                "description": "The token of the application. The config only says where the secret is.",
+                "maxProperties": 1,
+                "minProperties": 1,
+                "properties": {
+                  "env": {
+                    "description": "The name of an environment variable with the secret.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The absolute path of a file with the secret.",
+                    "pattern": "^/",
+                    "patternErrorMessage": "This must be an absolute path.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "url": {
+                "description": "Where Leavarr reaches the Gotify server.",
+                "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url",
+              "token",
+              "send"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "leavarr": {
+          "additionalProperties": false,
+          "description": "Shows notifications behind the bell in Leavarr.",
+          "properties": {
+            "send": {
+              "description": "What is sent here.",
+              "items": {
+                "description": "What is sent.",
+                "enum": [
+                  "leaving",
+                  "protection_ending",
+                  "protection_decided",
+                  "protection_requested",
+                  "limit_reached",
+                  "failed"
+                ],
+                "enumDescriptions": [
+                  "A title that someone requested leaves soon. Needs leaving_before and removal.",
+                  "A protection ends soon. Needs ending_before.",
+                  "An admin approved or denied a protection.",
+                  "Someone wants to protect a title. For admins.",
+                  "More is due than one run may remove. For admins. Needs removal.",
+                  "A removal or a connection failed. For admins."
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "send"
+          ],
+          "type": "object"
+        },
+        "leaving_before": {
+          "description": "How long before a requested title leaves people hear about it, such as 7d.",
+          "pattern": "^0{0,3}[1-9]\\d{0,3}(h|d|w|mo|y)$",
+          "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "protection": {
+      "additionalProperties": false,
+      "description": "Says how people can protect titles.",
+      "properties": {
+        "durations": {
+          "description": "The lengths of time to choose from, besides forever.",
+          "items": {
+            "description": "A length of time such as 30d, 8w, 6mo or 1y.",
+            "pattern": "^0{0,3}[1-9]\\d{0,3}(h|d|w|mo|y)$",
+            "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "durations"
+      ],
+      "type": "object"
+    },
+    "removal": {
+      "additionalProperties": false,
+      "description": "Lets Leavarr remove titles. Without it, nothing is removed.",
+      "properties": {
+        "max_size": {
+          "description": "How much one run may remove without an admin, such as 500 GB.",
+          "pattern": "^(\\d+(?:\\.\\d+)?) ?(MB|GB|TB)$",
+          "patternErrorMessage": "This must be a size such as 500 MB, 50 GB or 2 TB.",
+          "type": "string"
+        },
+        "max_titles": {
+          "description": "How many titles one run may remove without an admin.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_titles",
+        "max_size"
+      ],
+      "type": "object"
+    },
+    "rules": {
+      "description": "Decide which titles leave.",
+      "items": {
+        "$ref": "#/definitions/rule"
+      },
+      "type": "array"
+    },
+    "sign_in": {
+      "additionalProperties": false,
+      "description": "Says who can open Leavarr. Without it, only this computer can.",
+      "properties": {
+        "servers": {
+          "description": "The media servers whose users can sign in. Use [] if only admins can.",
+          "items": {
+            "description": "The name of a media server connection, such as plex/main.",
+            "pattern": "^(plex|jellyfin)/.",
+            "patternErrorMessage": "This must be a plex or jellyfin connection, such as plex/main.",
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "session": {
+          "description": "How long people stay signed in, such as 30d.",
+          "pattern": "^0{0,3}[1-9]\\d{0,3}(h|d|w|mo|y)$",
+          "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+          "type": "string"
+        },
+        "sso": {
+          "additionalProperties": false,
+          "description": "The OpenID Connect provider that admins sign in with.",
+          "properties": {
+            "admin_group": {
+              "description": "The group whose members are admins.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "client_id": {
+              "description": "The client ID.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "client_secret": {
+              "additionalProperties": false,
+              "description": "The client secret. The config only says where the secret is.",
+              "maxProperties": 1,
+              "minProperties": 1,
+              "properties": {
+                "env": {
+                  "description": "The name of an environment variable with the secret.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "file": {
+                  "description": "The absolute path of a file with the secret.",
+                  "pattern": "^/",
+                  "patternErrorMessage": "This must be an absolute path.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "groups_claim": {
+              "description": "The claim that has someone's groups.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "issuer": {
+              "description": "The issuer URL of the provider.",
+              "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+              "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
+              "type": "string"
+            },
+            "name": {
+              "description": "The name on the button.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "issuer",
+            "client_id",
+            "client_secret",
+            "groups_claim",
+            "admin_group"
+          ],
+          "type": "object"
+        },
+        "url": {
+          "description": "Where people open Leavarr, without a path.",
+          "pattern": "^https?://[^/?#@\\s]+/?$",
+          "patternErrorMessage": "This must look like https://leavarr.example, without a path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "session",
+        "servers",
+        "sso"
+      ],
+      "type": "object"
+    },
+    "time_left_icon": {
+      "additionalProperties": false,
+      "description": "The icon that the step show_time_left draws on posters.",
+      "properties": {
+        "background": {
+          "description": "The color of the icon.",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "patternErrorMessage": "This must be a color such as #b3261e, in quotes.",
+          "type": "string"
+        },
+        "color": {
+          "description": "The color of the text.",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "patternErrorMessage": "This must be a color such as #b3261e, in quotes.",
+          "type": "string"
+        },
+        "position": {
+          "description": "Where the icon is.",
+          "enum": [
+            "top_left",
+            "top_right",
+            "bottom_left",
+            "bottom_right"
+          ],
+          "enumDescriptions": [
+            "In the corner at the top left.",
+            "In the corner at the top right.",
+            "In the corner at the bottom left.",
+            "In the corner at the bottom right."
+          ],
+          "type": "string"
+        },
+        "servers": {
+          "description": "The media servers whose posters get the icon.",
+          "items": {
+            "description": "The name of a media server connection, such as plex/main.",
+            "pattern": "^(plex|jellyfin)/.",
+            "patternErrorMessage": "This must be a plex or jellyfin connection, such as plex/main.",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "show_before": {
+          "description": "How long before a title leaves the icon appears, such as 30d.",
+          "pattern": "^0{0,3}[1-9]\\d{0,3}(h|d|w|mo|y)$",
+          "patternErrorMessage": "This must be a length of time such as 12h, 30d, 8w, 6mo or 1y.",
+          "type": "string"
+        },
+        "text": {
+          "description": "What the icon says. {date} is the day the title leaves, such as 8 Jan. {left} is the time left, such as 12 days left, which needs a new poster every day.",
+          "maxLength": 40,
+          "minLength": 1,
+          "pattern": "^([^{}]|\\{date\\}|\\{left\\})*$",
+          "patternErrorMessage": "This may only have the placeholders {date} and {left}.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "servers",
+        "show_before",
+        "position",
+        "text",
+        "background",
+        "color"
+      ],
+      "type": "object"
+    },
+    "webhooks": {
+      "description": "Addresses that Leavarr calls when something happens.",
+      "items": {
+        "additionalProperties": false,
+        "description": "A webhook.",
+        "properties": {
+          "name": {
+            "description": "A name that is unique among the webhooks.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "send": {
+            "description": "What it is called for.",
+            "items": {
+              "description": "What it is called for.",
+              "enum": [
+                "removed",
+                "protected"
+              ],
+              "enumDescriptions": [
+                "Something was removed. Needs removal.",
+                "Something was protected from removal, and approved if that was needed."
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "url": {
+            "additionalProperties": false,
+            "description": "The address to call. The config only says where the secret is.",
+            "maxProperties": 1,
+            "minProperties": 1,
+            "properties": {
+              "env": {
+                "description": "The name of an environment variable with the secret.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "file": {
+                "description": "The absolute path of a file with the secret.",
+                "pattern": "^/",
+                "patternErrorMessage": "This must be an absolute path.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "send"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "database"
+  ],
+  "title": "Leavarr",
+  "type": "object"
+}

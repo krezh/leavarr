@@ -1,0 +1,391 @@
+package rules
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/krezh/leavarr/internal/media"
+)
+
+type valueType string
+
+const (
+	dateType   valueType = "date"
+	numberType valueType = "number"
+	sizeType   valueType = "size"
+	textType   valueType = "text"
+	boolType   valueType = "yes/no"
+	listType   valueType = "list"
+	peopleType valueType = "people"
+)
+
+// entry is one element of a list. Entries without an ID equal nothing.
+type entry struct{ id, name string }
+
+// value is a field of a title. Unknown means that it can't be determined,
+// which differs from an empty value such as "never watched".
+type value struct {
+	unknown bool
+	empty   bool
+	date    time.Time
+	number  float64
+	text    string
+	yes     bool
+	list    []entry
+}
+
+var unknownValue = value{unknown: true}
+
+type field struct {
+	valueType valueType
+	kind      media.Kind // empty for both
+	watching  bool
+	get       func(*view) value
+}
+
+// view is a title as one rule sees it.
+type view struct {
+	title   *media.Title
+	library []media.LibraryItem
+	managed *media.ManagedItem
+	plays   []media.TitlePlay
+	// oldPlays don't count.
+	oldPlays []media.TitlePlay
+	// removed has when Leavarr deleted earlier files of the episodes that have a
+	// file again.
+	removed map[media.EpisodeKey]time.Time
+	// guesses are views that may not be of this, such as those of an episode that
+	// Sonarr doesn't know, or of a copy that the rule doesn't cover.
+	guesses []media.TitlePlay
+	// guessing is true if plays has the guesses too, and unclear episodes count
+	// as the most that they can be.
+	guessing bool
+
+	groups       map[string][]media.Person
+	hasTorrents  bool
+	watchUnsure  bool
+	knownLibrary bool
+	// elsewhere is another manager that has the title.
+	elsewhere string
+	// twice is true if the manager has the title more than once.
+	twice bool
+
+	// part is nil for a whole title. Newer is how many newer seasons or episodes
+	// there are.
+	part  *media.Part
+	newer int
+}
+
+// partFields has the kinds for which a field works, if parts of a series need
+// something else than its own kind.
+var partFields = map[string][]media.Kind{
+	"added":                 {media.Movie, media.Series},
+	"release_date":          {media.Movie, media.Series},
+	"downloaded":            {media.Movie, episodeKind},
+	"episodes_watched":      {media.Series, seasonKind},
+	"watched_every_episode": {media.Series, seasonKind},
+	"last_episode_added":    {media.Series, seasonKind},
+	"series_status":         {media.Series, seasonKind, episodeKind},
+}
+
+// torrentFields are those that depend on the torrents of a title.
+var torrentFields = []string{"seeding", "seed_time", "ratio"}
+
+// works reports whether conditions about this kind can use a field.
+func works(name string, kind media.Kind) bool {
+	if kinds, ok := partFields[name]; ok {
+		return slices.Contains(kinds, kind)
+	}
+	f, ok := fields[name]
+	return ok && (f.kind == "" || f.kind == kind)
+}
+
+var fields = map[string]field{
+	"last_watched": {dateType, "", true, func(v *view) value {
+		last := lastPlay(v.plays)
+		return value{date: last, empty: last.IsZero()}
+	}},
+	"play_count": {numberType, "", true, func(v *view) value {
+		return value{number: float64(len(v.plays))}
+	}},
+	"percent_watched": {numberType, media.Movie, true, func(v *view) value {
+		var most float64
+		for _, play := range v.plays {
+			most = max(most, play.Percent)
+		}
+		return value{number: most}
+	}},
+	"watched_by": {peopleType, "", true, func(v *view) value {
+		var list []entry
+		for _, play := range v.plays {
+			if play.Watched {
+				list = addPerson(list, play.By)
+			}
+		}
+		return listValue(list)
+	}},
+	"episodes_watched": {numberType, media.Series, true, func(v *view) value {
+		seen, unknown := map[media.EpisodeKey]bool{}, 0
+		for _, play := range v.plays {
+			switch {
+			case !play.Watched:
+			case v.unclear(play.Episode):
+				unknown++
+			default:
+				seen[play.Episode] = true
+			}
+		}
+		if v.guessing {
+			return value{number: float64(len(seen) + unknown)}
+		}
+		// All of them could be of one episode that is seen already.
+		return value{number: float64(max(len(seen), min(unknown, 1)))}
+	}},
+	"watched_every_episode": {peopleType, media.Series, true, func(v *view) value {
+		if v.managed == nil || len(v.managed.Episodes) == 0 {
+			return unknownValue
+		}
+		watched := map[string]map[media.EpisodeKey]bool{}
+		names, unknown := map[string]media.Person{}, map[string]int{}
+		for _, play := range v.plays {
+			known := v.managed.Episodes[play.Episode]
+			possible := v.guessing && v.unclear(play.Episode)
+			if !play.Watched || (!known && !possible) {
+				continue
+			}
+			if watched[play.By.ID] == nil {
+				watched[play.By.ID] = map[media.EpisodeKey]bool{}
+				names[play.By.ID] = play.By
+			}
+			if known {
+				watched[play.By.ID][play.Episode] = true
+			} else {
+				unknown[play.By.ID]++
+			}
+		}
+		var list []entry
+		for id, episodes := range watched {
+			if len(episodes)+unknown[id] >= len(v.managed.Episodes) {
+				list = addPerson(list, names[id])
+			}
+		}
+		return listValue(list)
+	}},
+
+	"added": {dateType, "", false, func(v *view) value {
+		var first time.Time
+		for _, item := range v.library {
+			if !item.Added.IsZero() && (first.IsZero() || item.Added.Before(first)) {
+				first = item.Added
+			}
+		}
+		return knownDate(first)
+	}},
+	"release_date": {dateType, "", false, func(v *view) value {
+		if v.managed != nil && !v.managed.Released.IsZero() {
+			return value{date: v.managed.Released}
+		}
+		for _, item := range v.library {
+			if !item.Released.IsZero() {
+				return value{date: item.Released}
+			}
+		}
+		return unknownValue
+	}},
+	"year": {numberType, "", false, func(v *view) value {
+		return value{number: float64(v.title.Year), unknown: v.title.Year == 0}
+	}},
+	"genre": {listType, "", false, func(v *view) value {
+		var list []entry
+		if v.managed != nil {
+			list = addTexts(list, v.managed.Genres)
+		}
+		for _, item := range v.library {
+			list = addTexts(list, item.Genres)
+		}
+		return listValue(list)
+	}},
+	"rating": {numberType, "", false, func(v *view) value {
+		if v.managed != nil && v.managed.Rating > 0 {
+			return value{number: v.managed.Rating}
+		}
+		for _, item := range v.library {
+			if item.Rating > 0 {
+				return value{number: item.Rating}
+			}
+		}
+		return unknownValue
+	}},
+	"resolution": {textType, media.Movie, false, func(v *view) value {
+		if v.managed != nil && v.managed.Resolution != "" {
+			return value{text: v.managed.Resolution}
+		}
+		for _, item := range v.library {
+			if item.Resolution != "" {
+				return value{text: item.Resolution}
+			}
+		}
+		return unknownValue
+	}},
+	"size": {sizeType, "", false, func(v *view) value {
+		size := v.size()
+		return value{number: float64(size), unknown: size == 0}
+	}},
+	"collections": {listType, "", false, func(v *view) value {
+		var list []entry
+		for _, item := range v.library {
+			list = addTexts(list, item.Collections)
+		}
+		return listValue(list)
+	}},
+	"labels": {listType, "", false, func(v *view) value {
+		var list []entry
+		for _, item := range v.library {
+			list = addTexts(list, item.Labels)
+		}
+		return listValue(list)
+	}},
+
+	"downloaded": {dateType, media.Movie, false, managed(func(m *media.ManagedItem) value {
+		return knownDate(m.Downloaded)
+	})},
+	"last_episode_added": {dateType, media.Series, false, managed(func(m *media.ManagedItem) value {
+		return knownDate(m.LastEpisodeAdded)
+	})},
+	"newer_seasons": {numberType, seasonKind, false, func(v *view) value {
+		return value{number: float64(v.newer)}
+	}},
+	"newer_episodes": {numberType, episodeKind, false, func(v *view) value {
+		return value{number: float64(v.newer)}
+	}},
+	"tags": {listType, "", false, managed(func(m *media.ManagedItem) value {
+		return listValue(addTexts(nil, m.Tags))
+	})},
+	"quality_profile": {textType, "", false, managed(func(m *media.ManagedItem) value {
+		return value{text: m.QualityProfile, unknown: m.QualityProfile == ""}
+	})},
+	"monitored": {boolType, "", false, managed(func(m *media.ManagedItem) value {
+		return value{yes: m.Monitored}
+	})},
+	"series_status": {textType, media.Series, false, managed(func(m *media.ManagedItem) value {
+		return value{text: m.Status, unknown: m.Status == ""}
+	})},
+
+	"requested": {boolType, "", false, func(v *view) value {
+		return value{yes: len(v.title.Requests) > 0}
+	}},
+	"requested_by": {peopleType, "", false, func(v *view) value {
+		var list []entry
+		for _, request := range v.title.Requests {
+			list = addPerson(list, request.By)
+		}
+		return listValue(list)
+	}},
+	"request_date": {dateType, "", false, func(v *view) value {
+		var last time.Time
+		for _, request := range v.title.Requests {
+			if request.At.After(last) {
+				last = request.At
+			}
+		}
+		return value{date: last, empty: last.IsZero()}
+	}},
+
+	"voted_by": {peopleType, "", false, func(v *view) value {
+		var list []entry
+		for _, person := range v.title.Voters() {
+			list = addPerson(list, person)
+		}
+		return listValue(list)
+	}},
+	"votes": {numberType, "", false, func(v *view) value {
+		return value{number: float64(len(v.title.Voters()))}
+	}},
+
+	"seeding": {boolType, "", false, torrents(func(list []media.Torrent) value {
+		return value{yes: slices.ContainsFunc(list, func(t media.Torrent) bool { return t.Seeding })}
+	})},
+	"seed_time": {numberType, "", false, torrents(func(list []media.Torrent) value {
+		return leastOf(list, func(t media.Torrent) float64 { return t.SeedTime.Hours() / 24 })
+	})},
+	"ratio": {numberType, "", false, torrents(func(list []media.Torrent) value {
+		return leastOf(list, func(t media.Torrent) float64 { return t.Ratio })
+	})},
+}
+
+func lastPlay(plays []media.TitlePlay) time.Time {
+	var last time.Time
+	for _, play := range plays {
+		if play.At.After(last) {
+			last = play.At
+		}
+	}
+	return last
+}
+
+func managed(get func(*media.ManagedItem) value) func(*view) value {
+	return func(v *view) value {
+		if v.managed == nil {
+			return unknownValue
+		}
+		return get(v.managed)
+	}
+}
+
+func torrents(get func([]media.Torrent) value) func(*view) value {
+	return func(v *view) value {
+		if !v.hasTorrents || v.torrentsUnknown() {
+			return unknownValue
+		}
+		return get(v.title.Torrents)
+	}
+}
+
+func leastOf(list []media.Torrent, get func(media.Torrent) float64) value {
+	if len(list) == 0 {
+		return value{empty: true}
+	}
+	least := get(list[0])
+	for _, torrent := range list[1:] {
+		least = min(least, get(torrent))
+	}
+	return value{number: least}
+}
+
+func (v *view) size() int64 {
+	if v.managed != nil && v.managed.Size > 0 {
+		return v.managed.Size
+	}
+	var size int64
+	for _, item := range v.library {
+		size = max(size, item.Size)
+	}
+	return size
+}
+
+func knownDate(t time.Time) value { return value{date: t, unknown: t.IsZero()} }
+
+func listValue(list []entry) value {
+	slices.SortFunc(list, func(a, b entry) int { return cmp.Compare(a.name, b.name) })
+	return value{list: list, empty: len(list) == 0}
+}
+
+func addTexts(list []entry, texts []string) []entry {
+	for _, text := range texts {
+		list = addEntry(list, entry{strings.ToLower(text), text})
+	}
+	return list
+}
+
+func addPerson(list []entry, person media.Person) []entry {
+	return addEntry(list, entry{person.ID, person.Name})
+}
+
+func addEntry(list []entry, e entry) []entry {
+	if slices.Contains(list, e) {
+		return list
+	}
+	return append(list, e)
+}

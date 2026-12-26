@@ -1,0 +1,81 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["local>krezh/renovate-config"],
+  postUpdateOptions: ["gomodTidy"],
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ["after 1am and before 2am"],
+    automerge: true,
+    automergeType: "pr",
+    ignoreTests: false,
+  },
+  customManagers: [
+    {
+      description: "Node in devenv.nix",
+      customType: "regex",
+      managerFilePatterns: ["/^devenv\\.nix$/"],
+      matchStrings: ["pkgs\\.nodejs_(?<currentValue>\\d+)"],
+      depNameTemplate: "docker.io/library/node",
+      datasourceTemplate: "docker",
+    },
+    {
+      description: "PostgreSQL in devenv.nix",
+      customType: "regex",
+      managerFilePatterns: ["/^devenv\\.nix$/"],
+      matchStrings: ["pkgs\\.postgresql_(?<currentValue>\\d+)"],
+      depNameTemplate: "docker.io/library/postgres",
+      datasourceTemplate: "docker",
+    },
+    {
+      description: "Packages in devenv.lock",
+      customType: "regex",
+      managerFilePatterns: ["/^devenv\\.lock$/"],
+      matchStrings: [
+        '"repo": "devenv-nixpkgs",\\s+"rev": "(?<currentDigest>[a-f0-9]{40})"',
+      ],
+      currentValueTemplate: "rolling",
+      depNameTemplate: "devenv.lock",
+      packageNameTemplate: "https://github.com/cachix/devenv-nixpkgs",
+      datasourceTemplate: "git-refs",
+    },
+  ],
+  packageRules: [
+    {
+      description: "Update the Go version in go.mod",
+      matchManagers: ["gomod"],
+      matchDepTypes: ["golang"],
+      rangeStrategy: "bump",
+    },
+    {
+      description: "Update Go everywhere at once",
+      matchDepNames: ["go", "docker.io/library/golang"],
+      groupName: "go",
+    },
+    {
+      description: "Update Node everywhere at once",
+      matchDepNames: ["node", "docker.io/library/node"],
+      groupName: "node",
+    },
+    {
+      description: "Package names in devenv.nix can't have a digest",
+      matchFileNames: ["devenv.nix"],
+      pinDigests: false,
+    },
+    {
+      description: "Update the whole devenv.lock",
+      matchDepNames: ["devenv.lock"],
+      schedule: ["after 1am and before 2am"],
+      semanticCommitType: "chore",
+      postUpgradeTasks: {
+        commands: [
+          'nix --extra-experimental-features "nix-command flakes" run github:cachix/devenv/latest -- update',
+        ],
+        fileFilters: ["devenv.lock"],
+        executionMode: "branch",
+      },
+      automerge: true,
+      automergeType: "pr",
+      ignoreTests: false,
+    },
+  ],
+}

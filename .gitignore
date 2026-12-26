@@ -1,0 +1,10 @@
+/leavarr
+/leavarr.yaml
+node_modules/
+/web/dist/
+.devenv*
+.direnv
+devenv.local.nix
+devenv.local.yaml
+.pre-commit-config.yaml
+.env

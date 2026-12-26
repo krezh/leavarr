@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512">
+  <defs>
+    <linearGradient id="autumn" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb02e" />
+      <stop offset="1" stop-color="#ef5a3c" />
+    </linearGradient>
+    <path id="leaf" d="M52 11C30 9 12 19 12 38c0 8 5 13 13 13 19 0 29-18 27-40Z" />
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#1b2125" />
+  <rect x="9" y="12" width="32" height="42" rx="5" fill="#9db4ff" />
+  <use href="#leaf" fill="#1b2125" stroke="#1b2125" stroke-width="9" transform="translate(23.5 3) scale(.62)" />
+  <path d="M38 28 28 38" stroke="#1b2125" stroke-width="10" stroke-linecap="round" />
+  <path d="M38 28 28 38" stroke="url(#autumn)" stroke-width="4" stroke-linecap="round" />
+  <use href="#leaf" fill="url(#autumn)" transform="translate(23.5 3) scale(.62)" />
+</svg>

@@ -1,0 +1,10 @@
+.git
+.jj
+.github
+.devenv*
+.direnv
+.env
+leavarr.yaml
+*.md
+**/node_modules
+web/dist

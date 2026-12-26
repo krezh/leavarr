@@ -1,0 +1,122 @@
+package services
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"slices"
+	"strconv"
+
+	"github.com/krezh/leavarr/internal/config"
+	"github.com/krezh/leavarr/internal/icon"
+	"github.com/krezh/leavarr/internal/media"
+	"github.com/krezh/leavarr/internal/store"
+)
+
+const (
+	posterWidth   = 400
+	posterHeight  = 600
+	maxPosterSize = 5 << 20
+	// posterFetches is how many posters are fetched at once.
+	posterFetches = 4
+)
+
+// ErrNoPoster means that there is no poster with this ID.
+var ErrNoPoster = errors.New("no such poster")
+
+var posterTypes = []string{"image/jpeg", "image/png", "image/webp", "image/gif"}
+
+// PosterID returns the ID of the first poster of a title that someone can open,
+// or nothing if there is none. The ID changes with the poster.
+func PosterID(title *media.Title, canOpen func(media.LibraryItem) bool) string {
+	for _, item := range title.Library {
+		if item.Poster != "" && canOpen(item) {
+			return ItemPosterID(item)
+		}
+	}
+	return ""
+}
+
+// ItemPosterID returns the ID of the poster of one copy.
+func ItemPosterID(item media.LibraryItem) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %q", item.Server, item.ID, item.Poster))
+	return hex.EncodeToString(sum[:16])
+}
+
+func postersOf(snapshot *media.Snapshot) map[string]media.LibraryItem {
+	posters := map[string]media.LibraryItem{}
+	for _, title := range snapshot.Titles {
+		for _, item := range title.Library {
+			if item.Poster != "" {
+				posters[ItemPosterID(item)] = item
+			}
+		}
+	}
+	return posters
+}
+
+// Poster returns a poster of the last load. It fetches the poster from the
+// media server the first time.
+func (l *Loader) Poster(ctx context.Context, id string) (store.Image, error) {
+	l.mu.Lock()
+	item, ok := l.posters[id]
+	l.mu.Unlock()
+	if !ok {
+		return store.Image{}, ErrNoPoster
+	}
+	if image, ok, err := l.cache.Poster(ctx, id); ok || err != nil {
+		return image, err
+	}
+	// Leavarr shows the time left itself, so it needs the poster without the icon.
+	original, ok, err := l.cache.OriginalPoster(ctx, item.Server, item.ID)
+	if err != nil {
+		return store.Image{}, err
+	}
+	if ok {
+		if small, err := icon.Resize(original.Data, posterWidth); err == nil {
+			return store.Image{Type: "image/jpeg", Data: small}, nil
+		}
+	}
+	select {
+	case l.fetches <- struct{}{}:
+		defer func() { <-l.fetches }()
+	case <-ctx.Done():
+		return store.Image{}, ctx.Err()
+	}
+	index := slices.IndexFunc(l.connections, func(c config.NamedConnection) bool { return c.FullName() == item.Server })
+	if index < 0 {
+		return store.Image{}, ErrNoPoster
+	}
+	image, err := fetchPoster(ctx, l.connections[index], item)
+	if err != nil {
+		return store.Image{}, fmt.Errorf("%s: %w", item.Server, err)
+	}
+	if err := l.cache.SavePoster(ctx, id, image); err != nil {
+		slog.Warn("can't store a poster", "error", err)
+	}
+	return image, nil
+}
+
+func fetchPoster(ctx context.Context, connection config.NamedConnection, item media.LibraryItem) (store.Image, error) {
+	var c *client
+	var err error
+	var path string
+	var query url.Values
+	if connection.Kind == "plex" {
+		c, err = plexClient(connection.Connection)
+		path = "/photo/:/transcode"
+		query = url.Values{"url": {item.Poster}, "width": {strconv.Itoa(posterWidth)}, "height": {strconv.Itoa(posterHeight)}, "minSize": {"1"}, "upscale": {"0"}}
+	} else {
+		c, err = jellyfinClient(connection.Connection)
+		path = "/Items/" + url.PathEscape(item.ID) + "/Images/Primary"
+		query = url.Values{"tag": {item.Poster}, "maxWidth": {strconv.Itoa(posterWidth)}, "quality": {"85"}, "format": {"Webp"}}
+	}
+	if err != nil {
+		return store.Image{}, err
+	}
+	return c.image(ctx, path, query, maxPosterSize)
+}

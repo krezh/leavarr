@@ -1,0 +1,145 @@
+name: Test
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: docker.io/library/postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Create placeholder frontend
+        run: mkdir -p web/dist && touch web/dist/.gitkeep
+
+      - name: Run tests
+        run: go test -race ./...
+        env:
+          LEAVARR_TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.16.0
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Check types
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: docker.io/library/postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build --pull -t leavarr:test .
+
+      - name: Check a config file without its secrets
+        run: |
+          echo "database: { url: { env: DATABASE_URL } }" > leavarr.yaml
+          docker run --rm --read-only --cap-drop ALL --network none \
+            -v "$PWD/leavarr.yaml:/leavarr.yaml:ro" leavarr:test check /leavarr.yaml
+
+      - name: Run with a read-only filesystem
+        run: |
+          docker run -d --name leavarr --read-only --cap-drop ALL --network host \
+            -v "$PWD/leavarr.yaml:/leavarr.yaml:ro" -e LEAVARR_CONFIG=/leavarr.yaml -e LEAVARR_LISTEN_ADDR=127.0.0.1:8080 \
+            -e DATABASE_URL=postgres://postgres:test@localhost:5432/postgres leavarr:test
+          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 http://localhost:8080/healthz
+          curl --fail --silent --show-error http://localhost:8080/ | grep '<title>Leavarr</title>'
+
+      - name: Show logs
+        if: failure()
+        run: docker logs leavarr
+
+  success:
+    name: Success
+    needs:
+      - go
+      - web
+      - image
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check job results
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: |
+          echo "::error::one or more jobs did not succeed"
+          exit 1

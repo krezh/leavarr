@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -528,6 +529,10 @@ func (l *Loader) fetch(ctx context.Context, parts []*part) map[int]error {
 // were loaded.
 func (l *Loader) use(ctx context.Context, parts []*part, failed map[int]error, state State) error {
 	sources, warnings := combine(l.connections, parts)
+	l.mu.Lock()
+	before := l.loaded
+	l.mu.Unlock()
+	sources.Former = before.ItemIDs()
 	snapshot, conflicts := media.BuildWithConflicts(sources)
 	statuses := make([]Status, len(l.connections))
 	for i, connection := range l.connections {
@@ -551,6 +556,7 @@ func (l *Loader) use(ctx context.Context, parts []*part, failed map[int]error, s
 	state.Snapshot, state.UnplacedPlays = snapshot, snapshot.UnplacedPlays
 	if len(failed) == 0 {
 		l.addEpisodes(ctx, snapshot)
+		l.addNumbers(ctx, snapshot)
 		if err := l.save(ctx, state); err != nil {
 			slog.Warn("can't store the loaded data", "error", err)
 		}
@@ -579,6 +585,57 @@ func (l *Loader) addEpisodes(ctx context.Context, snapshot *media.Snapshot) {
 			}
 		}
 	}
+}
+
+// addNumbers asks the media servers how they number the episodes of the series
+// for which that matters to a rule. If that fails, it isn't known.
+func (l *Loader) addNumbers(ctx context.Context, snapshot *media.Snapshot) {
+	for _, title := range snapshot.Titles {
+		var servers []string
+		for i := range l.rules {
+			servers = append(servers, l.rules[i].NeedsEpisodes(title)...)
+		}
+		for i := range title.Library {
+			item := &title.Library[i]
+			if !slices.Contains(servers, item.Server) {
+				continue
+			}
+			c, kind, err := clientOf(l.connections, item.Server)
+			if err == nil {
+				item.Episodes, err = c.episodeNumbers(ctx, kind, item.ID)
+			}
+			if err != nil {
+				item.Episodes = nil
+				slog.Warn("can't see how the episodes of a series are numbered", "title", title.Name, "connection", item.Server, "error", err)
+			}
+		}
+	}
+}
+
+// episodeNumbers returns the episodes of a series on a media server.
+func (c *client) episodeNumbers(ctx context.Context, kind, id string) (map[media.EpisodeKey]bool, error) {
+	episodes := map[media.EpisodeKey]bool{}
+	if kind == "plex" {
+		err := c.plexItems(ctx, plexPath(id)+"/allLeaves", url.Values{}, func(m plexItem) {
+			episodes[media.EpisodeKey{Season: numberOf(m.ParentIndex), Episode: numberOf(m.Index)}] = true
+		})
+		return episodes, err
+	}
+	err := c.jellyfinItems(ctx, url.Values{"parentId": {id}, "includeItemTypes": {"Episode"}}, func(i jellyfinItem) {
+		// Those have no file.
+		if i.LocationType == "Virtual" {
+			return
+		}
+		first := numberOf(i.IndexNumber)
+		last := first
+		if i.IndexNumberEnd != nil {
+			last = max(first, *i.IndexNumberEnd)
+		}
+		for episode := first; episode <= last; episode++ {
+			episodes[media.EpisodeKey{Season: numberOf(i.ParentIndexNumber), Episode: episode}] = true
+		}
+	})
+	return episodes, err
 }
 
 func (p *part) summary() string {

@@ -158,7 +158,7 @@ func TestReasons(t *testing.T) {
 		}
 		title := &media.Title{
 			Kind:    kind,
-			Library: []media.LibraryItem{{Server: "plex/main", Libraries: []string{"Movies"}, Added: ago(1000)}},
+			Library: []media.LibraryItem{{Server: "plex/main", Libraries: []string{"Movies"}, Added: ago(1000), Episodes: map[media.EpisodeKey]bool{{Season: 1, Episode: 1}: true}}},
 			Managed: []media.ManagedItem{{
 				Manager: manager, HasFiles: true, Downloaded: ago(70), LastEpisodeAdded: ago(300), Status: "ended",
 				Episodes: map[media.EpisodeKey]bool{{Season: 1, Episode: 1}: true},

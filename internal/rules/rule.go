@@ -406,13 +406,15 @@ func (r *Rule) look(title *media.Title, snapshot *media.Snapshot) *view {
 	if len(v.library) == 0 && v.managed == nil {
 		return nil
 	}
+	noWatchData := len(v.library) == 0 || slices.ContainsFunc(v.library, func(item media.LibraryItem) bool { return !snapshot.Covered[item.Server] })
 	if len(v.library) > 0 && v.knownLibrary {
-		if v.library = r.Libraries.filter().covered(v.library); len(v.library) == 0 {
+		var others []media.LibraryItem
+		if v.library, others = r.Libraries.filter().covered(v.library); len(v.library) == 0 {
 			return nil
 		}
+		v.shared = v.sharing(others)
 	}
 	v.addPlays(slices.DeleteFunc(slices.Clone(title.Plays), func(play media.TitlePlay) bool { return !slices.Contains(r.Servers, play.Server) }))
-	noWatchData := len(v.library) == 0 || slices.ContainsFunc(v.library, func(item media.LibraryItem) bool { return !snapshot.Covered[item.Server] })
 	v.watchUnsure = noWatchData && r.MissingWatchData == "skip"
 	return v
 }
@@ -445,6 +447,11 @@ func (r *Rule) judge(v *view, snapshot *media.Snapshot, now time.Time) (Match, [
 		match.Reason = "Unknown library"
 	case v.title.MixedIDs():
 		match.Reason = "Its ID isn't the same everywhere"
+	case len(v.title.Doubles) > 0:
+		match.Reason = "Another entry on " + media.ServiceName(v.title.Doubles[0]) + " could be the same title"
+	case v.shared != nil:
+		// Not everyone may know the name of the library.
+		match.Reason = "It is also in a library on " + media.ServiceName(v.shared.Server) + " that the rule doesn't cover"
 	case v.twice:
 		match.Reason = "It is in " + manager + " more than once"
 	case match.Trace.Result == Unknown && v.managed == nil:
@@ -455,6 +462,10 @@ func (r *Rule) judge(v *view, snapshot *media.Snapshot, now time.Time) (Match, [
 		match.Reason = "Someone watched an episode that " + manager + " doesn't know"
 	case match.Trace.Result == Unknown && len(v.guesses) > 0 && r.When.usesWatching():
 		match.Reason = "Not known which of its views count"
+	case match.Trace.Result == Unknown && v.watchedOnSeveral() && r.When.uses(func(field string) bool { return slices.Contains(episodeFields, field) }):
+		match.Reason = "Watched on several servers, which could number its episodes differently"
+	case match.Trace.Result == Unknown && r.numberedOtherwise(v) != "":
+		match.Reason = media.ServiceName(r.numberedOtherwise(v)) + " and " + manager + " don't have the same episodes"
 	case match.Trace.Result == Unknown:
 		match.Reason = "Missing data"
 	case v.managed == nil && v.elsewhere != "":
@@ -493,6 +504,11 @@ func (r *Rule) judge(v *view, snapshot *media.Snapshot, now time.Time) (Match, [
 // UsesTorrents reports whether it matters to the rule what the torrents do.
 func (r *Rule) UsesTorrents() bool {
 	return r.StillSeeding != "ignore" || r.When.uses(func(field string) bool { return slices.Contains(torrentFields, field) })
+}
+
+// UsesRequests reports whether it matters to the rule who requested a title.
+func (r *Rule) UsesRequests() bool {
+	return r.When.uses(func(field string) bool { return slices.Contains(requestFields, field) })
 }
 
 // torrentsUnknown reports whether the title could be from more torrents.

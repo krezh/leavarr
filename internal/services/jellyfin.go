@@ -11,22 +11,28 @@ import (
 )
 
 type jellyfinItem struct {
-	ID              string `json:"Id"`
-	SeriesID        string `json:"SeriesId"`
-	IndexNumber     *int
-	Name            string
-	Type            string
-	ProductionYear  int
-	DateCreated     string
-	PremiereDate    string
-	Genres          []string
-	Tags            []string
-	CommunityRating float64
-	ImageTags       map[string]string
-	ProviderIDs     map[string]string `json:"ProviderIds"`
-	MediaSources    []struct {
+	ID          string `json:"Id"`
+	SeriesID    string `json:"SeriesId"`
+	IndexNumber *int
+	// IndexNumberEnd is the last episode of a file with several.
+	IndexNumberEnd    *int
+	ParentIndexNumber *int
+	LocationType      string
+	Name              string
+	Path              string
+	Type              string
+	ProductionYear    int
+	DateCreated       string
+	PremiereDate      string
+	Genres            []string
+	Tags              []string
+	CommunityRating   float64
+	ImageTags         map[string]string
+	ProviderIDs       map[string]string `json:"ProviderIds"`
+	MediaSources      []struct {
 		ID           string `json:"Id"`
 		Size         int64
+		Path         string
 		MediaStreams []struct {
 			Type   string
 			Height int
@@ -51,7 +57,7 @@ func loadJellyfin(ctx context.Context, name string, connection config.Connection
 	p := &part{version: info.Version}
 	query := url.Values{
 		"includeItemTypes": {"Movie,Series"},
-		"fields":           {"ProviderIds,DateCreated,Genres,Tags,MediaSources"},
+		"fields":           {"ProviderIds,DateCreated,Genres,Tags,MediaSources,Path"},
 	}
 	items := map[string]int{}
 	err = c.jellyfinItems(ctx, query, func(i jellyfinItem) {
@@ -164,11 +170,15 @@ func (i *jellyfinItem) item(server string) media.LibraryItem {
 	for _, source := range i.MediaSources {
 		sizes = append(sizes, source.Size)
 		item.Files = append(item.Files, fileKey(plainID(source.ID), source.Size))
+		item.OnDisk = append(item.OnDisk, media.DiskName(source.Path))
 		for _, stream := range source.MediaStreams {
 			if stream.Type == "Video" && item.Resolution == "" {
 				item.Resolution = resolutionOf(stream.Width, stream.Height)
 			}
 		}
+	}
+	if name := media.DiskName(i.Path); name != "" && !slices.Contains(item.OnDisk, name) {
+		item.OnDisk = append(item.OnDisk, name)
 	}
 	slices.Sort(item.Files)
 	item.Size = sizeIfKnown(sizes)

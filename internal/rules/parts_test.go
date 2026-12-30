@@ -45,7 +45,7 @@ func newPartBench(t *testing.T, kind, when string) *partBench {
 	}
 	title := &media.Title{
 		Kind:    media.Series,
-		Library: []media.LibraryItem{{Server: "plex/main", ID: "1", Kind: media.Series, IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}}},
+		Library: []media.LibraryItem{{Server: "plex/main", ID: "1", Kind: media.Series, IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}, Episodes: item.Known}},
 		Managed: []media.ManagedItem{item},
 	}
 	return &partBench{t, partRule(t, kind, when), title, &media.Snapshot{Titles: []*media.Title{title}, Covered: map[string]bool{"plex/main": true}}, now}

@@ -2,6 +2,7 @@ package rules
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -71,6 +72,9 @@ type view struct {
 	elsewhere string
 	// twice is true if the manager has the title more than once.
 	twice bool
+	// shared is a copy that the rule doesn't cover but that could have the same
+	// files, or nil.
+	shared *media.LibraryItem
 
 	// part is nil for a whole title. Newer is how many newer seasons or episodes
 	// there are.
@@ -92,6 +96,101 @@ var partFields = map[string][]media.Kind{
 
 // torrentFields are those that depend on the torrents of a title.
 var torrentFields = []string{"seeding", "seed_time", "ratio"}
+
+// requestFields are those that depend on the requests of a title.
+var requestFields = []string{"requested", "requested_by", "request_date"}
+
+// episodeFields are those that count different episodes.
+var episodeFields = []string{"episodes_watched", "watched_every_episode"}
+
+// countedOn returns where a watched episode counts. Servers can give the same
+// episode another number, so only those of one server are surely different.
+func (v *view) countedOn(play media.TitlePlay) string {
+	if v.guessing {
+		return ""
+	}
+	return play.Server
+}
+
+// numberedAlike reports whether a server surely has the same episodes as the
+// manager, with the same numbers. Specials don't count.
+func (v *view) numberedAlike(server string) bool {
+	found := false
+	for _, item := range v.title.Library {
+		if item.Server != server {
+			continue
+		}
+		own := map[media.EpisodeKey]bool{}
+		for episode := range item.Episodes {
+			if episode.Season != 0 && (v.part == nil || episode.Season == v.part.Season || episode.Season < 0) {
+				own[episode] = true
+			}
+		}
+		if !maps.Equal(own, v.managed.Episodes) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// NeedsEpisodes returns the servers of which it matters to the rule how they
+// number the episodes of a series, since all could have been watched there.
+func (r *Rule) NeedsEpisodes(title *media.Title) []string {
+	managed := r.managed(title)
+	if title.Kind != r.kind() || managed == nil || !r.When.uses(func(field string) bool { return field == "watched_every_episode" }) {
+		return nil
+	}
+	watched := map[string]map[media.EpisodeKey]bool{}
+	for _, play := range title.Plays {
+		if watched[play.Server] == nil {
+			watched[play.Server] = map[media.EpisodeKey]bool{}
+		}
+		watched[play.Server][play.Episode] = true
+	}
+	var servers []string
+	for _, server := range r.Servers {
+		all, seasons := len(managed.Episodes) > 0, map[int]bool{}
+		for episode := range managed.Episodes {
+			seen := watched[server][episode]
+			before, known := seasons[episode.Season]
+			seasons[episode.Season] = seen && (before || !known)
+			all = all && seen
+		}
+		if all || (r.unit() != "" && slices.Contains(slices.Collect(maps.Values(seasons)), true)) {
+			servers = append(servers, server)
+		}
+	}
+	return servers
+}
+
+// numberedOtherwise returns a server where every episode was watched, but that may
+// have other episodes than the manager, or nothing.
+func (r *Rule) numberedOtherwise(v *view) string {
+	if v.managed == nil {
+		return ""
+	}
+	for _, server := range r.NeedsEpisodes(v.title) {
+		if !v.numberedAlike(server) {
+			return server
+		}
+	}
+	return ""
+}
+
+// watchedOnSeveral reports whether episodes were watched on more than one server.
+func (v *view) watchedOnSeveral() bool {
+	server := ""
+	for _, play := range v.plays {
+		if play.Watched && server != "" && play.Server != server {
+			return true
+		}
+		if play.Watched {
+			server = play.Server
+		}
+	}
+	return false
+}
 
 // works reports whether conditions about this kind can use a field.
 func works(name string, kind media.Kind) bool {
@@ -127,48 +226,54 @@ var fields = map[string]field{
 		return listValue(list)
 	}},
 	"episodes_watched": {numberType, media.Series, true, func(v *view) value {
-		seen, unknown := map[media.EpisodeKey]bool{}, 0
+		seen, most, unknown := map[string]map[media.EpisodeKey]bool{}, 0, 0
 		for _, play := range v.plays {
-			switch {
+			switch at := v.countedOn(play); {
 			case !play.Watched:
 			case v.unclear(play.Episode):
 				unknown++
 			default:
-				seen[play.Episode] = true
+				if seen[at] == nil {
+					seen[at] = map[media.EpisodeKey]bool{}
+				}
+				seen[at][play.Episode] = true
+				most = max(most, len(seen[at]))
 			}
 		}
 		if v.guessing {
-			return value{number: float64(len(seen) + unknown)}
+			return value{number: float64(most + unknown)}
 		}
 		// All of them could be of one episode that is seen already.
-		return value{number: float64(max(len(seen), min(unknown, 1)))}
+		return value{number: float64(max(most, min(unknown, 1)))}
 	}},
 	"watched_every_episode": {peopleType, media.Series, true, func(v *view) value {
 		if v.managed == nil || len(v.managed.Episodes) == 0 {
 			return unknownValue
 		}
-		watched := map[string]map[media.EpisodeKey]bool{}
-		names, unknown := map[string]media.Person{}, map[string]int{}
+		type viewer struct{ id, on string }
+		watched := map[viewer]map[media.EpisodeKey]bool{}
+		names, unknown := map[viewer]media.Person{}, map[viewer]int{}
 		for _, play := range v.plays {
 			known := v.managed.Episodes[play.Episode]
 			possible := v.guessing && v.unclear(play.Episode)
 			if !play.Watched || (!known && !possible) {
 				continue
 			}
-			if watched[play.By.ID] == nil {
-				watched[play.By.ID] = map[media.EpisodeKey]bool{}
-				names[play.By.ID] = play.By
+			by := viewer{play.By.ID, v.countedOn(play)}
+			if watched[by] == nil {
+				watched[by] = map[media.EpisodeKey]bool{}
+				names[by] = play.By
 			}
 			if known {
-				watched[play.By.ID][play.Episode] = true
+				watched[by][play.Episode] = true
 			} else {
-				unknown[play.By.ID]++
+				unknown[by]++
 			}
 		}
 		var list []entry
-		for id, episodes := range watched {
-			if len(episodes)+unknown[id] >= len(v.managed.Episodes) {
-				list = addPerson(list, names[id])
+		for by, episodes := range watched {
+			if len(episodes)+unknown[by] >= len(v.managed.Episodes) && (v.guessing || v.numberedAlike(by.on)) {
+				list = addPerson(list, names[by])
 			}
 		}
 		return listValue(list)

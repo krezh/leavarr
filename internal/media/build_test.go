@@ -20,18 +20,20 @@ func TestPlaysOfReaddedTitles(t *testing.T) {
 		play   Play
 		placed bool
 	}{
-		"same item":     {Play{Server: "plex/main", ItemID: "2", Kind: Movie}, true},
-		"other ID":      {Play{Server: "plex/main", ItemID: "1", Kind: Movie, IDs: IDs{TMDB: 1}}, true},
-		"name":          {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "the film!", Year: 2000}, true},
-		"unclear name":  {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "Twin", Year: 2000}, true},
-		"other kind":    {Play{Server: "plex/main", ItemID: "1", Kind: Series, Title: "The Film"}, false},
-		"other server":  {Play{Server: "plex/other", ItemID: "2", Kind: Movie}, false},
-		"without an ID": {Play{Server: "plex/main", Kind: Movie}, false},
-		"wrong ID":      {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "The Film", Year: 2000, IDs: IDs{TMDB: 9}}, false},
-		"more IDs":      {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "The Film", Year: 2000, IDs: IDs{IMDB: "tt1"}}, true},
-		"name on other": {Play{Server: "plex/other", ItemID: "1", Kind: Movie, Title: "The Film", Year: 2000}, false},
-		"no letters":    {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "?!", Year: 2001}, false},
-		"not on server": {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "Wanted", Year: 2000}, false},
+		"same item":      {Play{Server: "plex/main", ItemID: "2", Kind: Movie}, true},
+		"other ID":       {Play{Server: "plex/main", ItemID: "1", Kind: Movie, IDs: IDs{TMDB: 1}}, true},
+		"name":           {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "the film!", Year: 2000}, true},
+		"unclear name":   {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "Twin", Year: 2000}, true},
+		"other kind":     {Play{Server: "plex/main", ItemID: "1", Kind: Series, Title: "The Film"}, false},
+		"other server":   {Play{Server: "plex/other", ItemID: "2", Kind: Movie}, false},
+		"without an ID":  {Play{Server: "plex/main", Kind: Movie}, false},
+		"wrong ID":       {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "The Film", Year: 2000, IDs: IDs{TMDB: 9}}, false},
+		"more IDs":       {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "The Film", Year: 2000, IDs: IDs{IMDB: "tt1"}}, true},
+		"name on other":  {Play{Server: "plex/other", ItemID: "1", Kind: Movie, Title: "The Film", Year: 2000}, true},
+		"no letters":     {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "?!", Year: 2001}, false},
+		"not on server":  {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "Wanted", Year: 2000}, true},
+		"without a year": {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "The Film"}, true},
+		"other year":     {Play{Server: "plex/main", ItemID: "1", Kind: Movie, Title: "The Film", Year: 1990}, false},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

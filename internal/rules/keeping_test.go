@@ -170,9 +170,9 @@ func TestUnclearLastWatched(t *testing.T) {
 func TestViewsOfOtherCopies(t *testing.T) {
 	now := time.Now()
 	title := &media.Title{Kind: media.Movie, Library: []media.LibraryItem{
-		{Server: "plex/main", ID: "1", Kind: media.Movie, IDs: media.IDs{TMDB: 5}, Libraries: []string{"Movies"}},
-		{Server: "plex/main", ID: "2", Kind: media.Movie, IDs: media.IDs{TMDB: 5}, Libraries: []string{"Movies 4K"}},
-	}, Managed: []media.ManagedItem{{Manager: "radarr/main", Kind: media.Movie, IDs: media.IDs{TMDB: 5}, HasFiles: true}}}
+		{Server: "plex/main", ID: "1", Kind: media.Movie, IDs: media.IDs{TMDB: 5}, Libraries: []string{"Movies"}, OnDisk: []string{"film.mkv"}, Files: []string{"1:5"}},
+		{Server: "plex/main", ID: "2", Kind: media.Movie, IDs: media.IDs{TMDB: 5}, Libraries: []string{"Movies 4K"}, OnDisk: []string{"film 4k.mkv"}, Files: []string{"2:9"}},
+	}, Managed: []media.ManagedItem{{Manager: "radarr/main", Kind: media.Movie, IDs: media.IDs{TMDB: 5}, HasFiles: true, OnDisk: "film 4k.mkv", FileSize: 9}}}
 	snapshot := &media.Snapshot{Titles: []*media.Title{title}, Covered: covered}
 	check := func(what, when string, play media.TitlePlay, want rules.State) {
 		t.Helper()

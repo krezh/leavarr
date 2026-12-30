@@ -647,12 +647,10 @@ func (r *Remover) check(ctx context.Context, due Due, actions []rules.Action, do
 			if !item.HasFiles && (item.Manager != managed.Manager || item.ID != managed.ID) {
 				continue
 			}
-			same, err := r.sameFiles(ctx, item)
-			if err != nil {
+			if reason, err := r.changedIn(ctx, item); err != nil {
 				return "", fmt.Errorf("check it in %s: %w", media.ServiceName(item.Manager), err)
-			}
-			if !same {
-				return "Its files have changed since the last load", nil
+			} else if reason != "" {
+				return reason, nil
 			}
 		}
 		for _, action := range actions {
@@ -667,12 +665,57 @@ func (r *Remover) check(ctx context.Context, due Due, actions []rules.Action, do
 	if reason, err := r.sameTorrents(ctx, due, due.plan.Actions[:done]); err != nil || reason != "" {
 		return reason, err
 	}
-	watched, err := r.beingWatched(ctx, title)
+	if rules.RuleOf(r.loader.rules, due.Match).UsesRequests() {
+		if reason, err := r.sameRequests(ctx, title); err != nil || reason != "" {
+			return reason, err
+		}
+	}
+	reason, err := r.beingWatched(ctx, title)
 	if err != nil {
 		return "", fmt.Errorf("see what is being watched: %w", err)
 	}
-	if watched {
-		return "Someone is watching it", nil
+	return reason, nil
+}
+
+// sameRequests checks that every Seerr still has the same requests for a title.
+// It returns why the title has to stay, if it does.
+func (r *Remover) sameRequests(ctx context.Context, title *media.Title) (string, error) {
+	var ids []int
+	for _, request := range title.Requests {
+		ids = append(ids, request.IDs.TMDB)
+	}
+	ids = append(ids, title.TMDB())
+	slices.Sort(ids)
+	for _, name := range r.seerrs() {
+		c, _, err := r.client(name)
+		if err != nil {
+			return "", err
+		}
+		for _, id := range slices.Compact(ids) {
+			if id == 0 {
+				continue
+			}
+			var known seerrTitle
+			if err := unlessGone(c.get(ctx, seerrPath(title.Kind, id), nil, &known)); err != nil {
+				return "", fmt.Errorf("look for its requests in %s: %w", media.ServiceName(name), err)
+			}
+			var before, now []time.Time
+			for _, request := range title.Requests {
+				if request.Server == name && request.IDs.TMDB == id {
+					before = append(before, request.At)
+				}
+			}
+			for _, request := range known.MediaInfo.Requests {
+				if request.Status != declined {
+					now = append(now, request.CreatedAt)
+				}
+			}
+			slices.SortFunc(before, time.Time.Compare)
+			slices.SortFunc(now, time.Time.Compare)
+			if !slices.EqualFunc(before, now, time.Time.Equal) {
+				return "Its requests have changed in " + media.ServiceName(name) + " since the last load", nil
+			}
+		}
 	}
 	return "", nil
 }
@@ -706,52 +749,91 @@ func clientOf(connections []config.NamedConnection, name string) (*client, strin
 	return c, connection.Kind, err
 }
 
-func (r *Remover) beingWatched(ctx context.Context, title *media.Title) (bool, error) {
-	items := map[string][]string{}
-	for _, item := range title.Library {
-		items[item.Server] = append(items[item.Server], item.ID)
+// playing is what someone is watching. The kind is as the server calls it, or
+// empty if it doesn't say.
+type playing struct{ item, kind string }
+
+// couldBe reports whether it can be a movie or an episode of a series.
+func (p playing) couldBe(kind media.Kind) bool {
+	switch strings.ToLower(p.kind) {
+	case "":
+		return true
+	case "movie":
+		return kind == media.Movie
+	case "episode":
+		return kind == media.Series
 	}
-	for _, server := range slices.Sorted(maps.Keys(items)) {
+	return false
+}
+
+// nowPlaying asks a media server what is being watched.
+func (c *client) nowPlaying(ctx context.Context, kind string) ([]playing, error) {
+	var list []playing
+	if kind == "plex" {
+		var sessions struct {
+			MediaContainer struct {
+				Metadata []struct {
+					RatingKey            text   `json:"ratingKey"`
+					GrandparentRatingKey text   `json:"grandparentRatingKey"`
+					Type                 string `json:"type"`
+				}
+			}
+		}
+		err := c.get(ctx, "/status/sessions", nil, &sessions)
+		for _, m := range sessions.MediaContainer.Metadata {
+			list = append(list, playing{string(cmp.Or(m.GrandparentRatingKey, m.RatingKey)), m.Type})
+		}
+		return list, err
+	}
+	var sessions []struct {
+		NowPlayingItem *struct {
+			ID       string `json:"Id"`
+			SeriesID string `json:"SeriesId"`
+			Type     string
+		}
+	}
+	err := c.get(ctx, "/Sessions", nil, &sessions)
+	for _, session := range sessions {
+		if item := session.NowPlayingItem; item != nil {
+			list = append(list, playing{plainID(cmp.Or(item.SeriesID, item.ID)), item.Type})
+		}
+	}
+	return list, err
+}
+
+// beingWatched asks every media server, since one can have got the title since
+// the last load, or have given it another ID. It returns why the title has to
+// stay, if it does.
+func (r *Remover) beingWatched(ctx context.Context, title *media.Title) (string, error) {
+	listed := map[string]bool{}
+	for _, other := range r.loader.State().Snapshot.Titles {
+		for _, item := range other.Library {
+			listed[item.Server+"/"+item.ID] = true
+		}
+	}
+	for _, connection := range r.loader.connections {
+		if connection.Kind != "plex" && connection.Kind != "jellyfin" {
+			continue
+		}
+		server := connection.FullName()
 		c, kind, err := r.client(server)
 		if err != nil {
-			return false, err
+			return "", err
 		}
-		var playing []string
-		if kind == "plex" {
-			var sessions struct {
-				MediaContainer struct {
-					Metadata []struct {
-						RatingKey            text `json:"ratingKey"`
-						GrandparentRatingKey text `json:"grandparentRatingKey"`
-					}
-				}
-			}
-			err = c.get(ctx, "/status/sessions", nil, &sessions)
-			for _, m := range sessions.MediaContainer.Metadata {
-				playing = append(playing, string(cmp.Or(m.GrandparentRatingKey, m.RatingKey)))
-			}
-		} else {
-			var sessions []struct {
-				NowPlayingItem *struct {
-					ID       string `json:"Id"`
-					SeriesID string `json:"SeriesId"`
-				}
-			}
-			err = c.get(ctx, "/Sessions", nil, &sessions)
-			for _, session := range sessions {
-				if session.NowPlayingItem != nil {
-					playing = append(playing, plainID(cmp.Or(session.NowPlayingItem.SeriesID, session.NowPlayingItem.ID)))
-				}
-			}
-		}
+		list, err := c.nowPlaying(ctx, kind)
 		if err != nil {
-			return false, err
+			return "", err
 		}
-		if slices.ContainsFunc(playing, func(id string) bool { return slices.Contains(items[server], id) }) {
-			return true, nil
+		for _, p := range list {
+			if slices.ContainsFunc(title.Library, func(item media.LibraryItem) bool { return item.Server == server && item.ID == p.item }) {
+				return "Someone is watching it", nil
+			}
+			if !listed[server+"/"+p.item] && p.couldBe(title.Kind) {
+				return "Someone is watching something on " + media.ServiceName(server) + " that wasn't there at the last load", nil
+			}
 		}
 	}
-	return false, nil
+	return "", nil
 }
 
 // inManager asks every Sonarr or Radarr whether it got the title or files of it
@@ -985,11 +1067,13 @@ func (r *Remover) sharedTorrent(ctx context.Context, item *media.ManagedItem, ha
 	return "", nil
 }
 
-// sameFiles reports whether the manager still has the same title and files.
-func (r *Remover) sameFiles(ctx context.Context, item *media.ManagedItem) (bool, error) {
+// changedIn checks that the manager still has the same title and files, and as
+// many episodes to come. It returns why the title has to stay, if it does.
+func (r *Remover) changedIn(ctx context.Context, item *media.ManagedItem) (string, error) {
+	const otherFiles = "Its files have changed since the last load"
 	c, _, err := r.client(item.Manager)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	series := item.Kind == media.Series
 	unknown, path := item.FileID == 0, "/api/v3/movie/"
@@ -1000,28 +1084,40 @@ func (r *Remover) sameFiles(ctx context.Context, item *media.ManagedItem) (bool,
 		}
 	}
 	if item.ID == 0 || unknown {
-		return false, errors.New("its ID isn't known")
+		return "", errors.New("its ID isn't known")
 	}
-	var current arrCommon
+	var current struct {
+		arrCommon
+		NextAiring string `json:"nextAiring"`
+	}
 	// Without an answer, the ID differs.
 	if err := unlessGone(c.get(ctx, fmt.Sprint(path, item.ID), nil, &current)); err != nil {
-		return false, err
+		return "", err
 	}
 	if current.ID != item.ID || current.TMDB != item.IDs.TMDB || current.TVDB != item.IDs.TVDB || !date(current.Added).Equal(item.Added) {
-		return false, nil
+		return otherFiles, nil
 	}
 	if series {
+		if current.Status != item.Status || !date(current.NextAiring).Equal(item.NextEpisode) {
+			return "Whether more episodes are coming has changed since the last load", nil
+		}
 		var now media.ManagedItem
 		if err := c.episodes(ctx, item.ID, &now); err != nil {
-			return false, err
+			return "", err
 		}
-		return maps.EqualFunc(item.Files, now.Files, func(a, b media.EpisodeFile) bool {
+		if !maps.EqualFunc(item.Files, now.Files, func(a, b media.EpisodeFile) bool {
 			return a.ID == b.ID && a.EpisodeID == b.EpisodeID && a.Size == b.Size && a.Added.Equal(b.Added)
-		}), nil
+		}) {
+			return otherFiles, nil
+		}
+		return "", nil
 	}
 	var files []arrFile
 	if err := c.get(ctx, "/api/v3/moviefile", url.Values{"movieId": {strconv.Itoa(item.ID)}}, &files); err != nil {
-		return false, err
+		return "", err
 	}
-	return len(files) == 1 && files[0].ID == item.FileID && files[0].Size == item.FileSize && date(files[0].DateAdded).Equal(item.Downloaded), nil
+	if len(files) != 1 || files[0].ID != item.FileID || files[0].Size != item.FileSize || !date(files[0].DateAdded).Equal(item.Downloaded) {
+		return otherFiles, nil
+	}
+	return "", nil
 }

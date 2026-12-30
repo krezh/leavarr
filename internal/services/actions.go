@@ -149,6 +149,7 @@ type seerrTitle struct {
 
 type seerrRequested struct {
 	CreatedAt time.Time `json:"createdAt"`
+	Status    int       `json:"status"`
 }
 
 func seerrPath(kind media.Kind, tmdb int) string {
@@ -163,8 +164,9 @@ func seerrPath(kind media.Kind, tmdb int) string {
 // given time, it stays. The check, if there is one, is made for every Seerr, and
 // allowed right before a removal. It returns what it did.
 func (r *Remover) removeFromSeerr(ctx context.Context, check, allowed guard, kind media.Kind, tmdb int, after time.Time) (string, error) {
-	step := seerrDone
-	for _, name := range r.seerrs() {
+	names := r.seerrs()
+	var stays []string
+	for _, name := range names {
 		err := errTooLate
 		kept := false
 		// Everything is asked again if it took too long.
@@ -178,10 +180,16 @@ func (r *Remover) removeFromSeerr(ctx context.Context, check, allowed guard, kin
 			return "", err
 		}
 		if kept {
-			step = seerrKept
+			stays = append(stays, media.ServiceName(name))
 		}
 	}
-	return step, nil
+	switch len(stays) {
+	case 0:
+		return seerrDone, nil
+	case len(names):
+		return seerrKept, nil
+	}
+	return "Left it in " + strings.Join(stays, " and ") + ", since someone requested it again there, and removed it from every other Seerr", nil
 }
 
 // removeFromOneSeerr reports whether the title stays for a newer request.

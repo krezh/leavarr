@@ -23,6 +23,7 @@ const (
 type arrFile struct {
 	ID        int    `json:"id"`
 	Size      int64  `json:"size"`
+	Name      string `json:"relativePath"`
 	DateAdded string `json:"dateAdded"`
 	Quality   struct {
 		Quality struct {
@@ -262,7 +263,7 @@ func loadRadarr(ctx context.Context, name string, connection config.Connection, 
 		if m.MovieFile != nil {
 			item.FileID, item.FileSize, item.Downloaded = m.MovieFile.ID, m.MovieFile.Size, date(m.MovieFile.DateAdded)
 			// Radarr's own sum can be outdated.
-			item.Size = m.MovieFile.Size
+			item.Size, item.OnDisk = m.MovieFile.Size, media.DiskName(m.MovieFile.Name)
 			if lines := m.MovieFile.Quality.Quality.Resolution; lines > 0 {
 				item.Resolution = strconv.Itoa(lines) + "p"
 			}
@@ -283,6 +284,7 @@ func loadSonarr(ctx context.Context, name string, connection config.Connection, 
 	}
 	var series []struct {
 		arrCommon
+		Path       string `json:"path"`
 		FirstAired string `json:"firstAired"`
 		NextAiring string `json:"nextAiring"`
 		Ratings    struct {
@@ -307,7 +309,7 @@ func loadSonarr(ctx context.Context, name string, connection config.Connection, 
 		*item = s.item(name, media.Series, info)
 		item.HasFiles, item.Size = s.Statistics.EpisodeFileCount > 0, s.Statistics.SizeOnDisk
 		item.Released, item.Rating = date(s.FirstAired), s.Ratings.Value
-		item.NextEpisode = date(s.NextAiring)
+		item.NextEpisode, item.OnDisk = date(s.NextAiring), media.DiskName(s.Path)
 		if !item.HasFiles {
 			continue
 		}

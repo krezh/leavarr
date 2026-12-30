@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/krezh/leavarr/internal/config"
+	"github.com/krezh/leavarr/internal/fake"
 	"github.com/krezh/leavarr/internal/media"
 	"github.com/krezh/leavarr/internal/rules"
 )
@@ -134,14 +136,79 @@ func TestRetryRemovesNothing(t *testing.T) {
 func TestNewRequestStays(t *testing.T) {
 	b := newBench(t, plenty, "steps=delete,remove_from_seerr")
 	b.loader.rules = b.loader.rules[:1]
-	b.afterLoad(func() { b.services.Request(101) })
+	b.services.Before("radarr DELETE", func() { b.services.Request(101) })
 	b.load()
-	b.loader.afterLoad = b.loader.afterLoad[:0]
 	b.load()
 	b.remover.Run(t.Context())
 	b.expect("radarr DELETE /api/v3/movie/2?deleteFiles=true")
 	if m := b.store.list[0]; m.InSeerr || !slices.Contains(m.Steps, seerrKept) {
 		t.Errorf("removal = %+v", m)
+	}
+}
+
+// What a rule goes by can change between the load and the removal.
+func TestChangedSinceTheLoad(t *testing.T) {
+	for _, tt := range []struct {
+		rule   int
+		change func(s *fake.Services)
+		reason string
+	}{
+		{0, func(s *fake.Services) { s.Withdraw(1) }, "requests have changed in Seerr"},
+		{0, func(s *fake.Services) { s.Request(101) }, "requests have changed in Seerr"},
+		{1, func(s *fake.Services) { s.Continue() }, "more episodes are coming has changed"},
+		{0, func(s *fake.Services) { s.Play("987") }, "wasn't there at the last load"},
+		{1, func(s *fake.Services) { s.Play("987") }, "wasn't there at the last load"},
+	} {
+		b := newBench(t, plenty)
+		b.loader.rules = b.loader.rules[tt.rule : tt.rule+1]
+		b.afterLoad(func() { tt.change(b.services) })
+		b.load()
+		b.expect()
+		b.skippedFor(tt.reason)
+	}
+}
+
+func TestCouldBePlaying(t *testing.T) {
+	for kind, want := range map[string][2]bool{
+		"": {true, true}, "movie": {true, false}, "Movie": {true, false}, "Episode": {false, true}, "track": {}, "Audio": {},
+	} {
+		p := playing{kind: kind}
+		if got := [2]bool{p.couldBe(media.Movie), p.couldBe(media.Series)}; got != want {
+			t.Errorf("%q could be %v, want %v", kind, got, want)
+		}
+	}
+}
+
+// A server that didn't have the title at the last load can have it now.
+func TestWatchedOnAnotherServer(t *testing.T) {
+	b := newBench(t, plenty)
+	b.loader.rules = b.loader.rules[1:]
+	b.afterLoad(func() { b.services.Fail("jellyfin GET /Sessions") })
+	b.load()
+	b.expect()
+}
+
+func TestSeveralSeerrs(t *testing.T) {
+	const mixed = "Left it in Seerr, since someone requested it again there, and removed it from every other Seerr"
+	for want, again := range map[string][2]bool{seerrDone: {}, seerrKept: {true, true}, mixed: {true, false}} {
+		b := newBench(t, plenty)
+		other := fake.New()
+		server := httptest.NewServer(other)
+		t.Cleanup(server.Close)
+		index := slices.IndexFunc(b.loader.connections, func(c config.NamedConnection) bool { return c.Kind == "seerr" })
+		second := b.loader.connections[index]
+		second.Name, second.URL = "second", server.URL+"/seerr"
+		b.loader.connections = append(slices.Clone(b.loader.connections), second)
+		for i, services := range []*fake.Services{b.services, other} {
+			if again[i] {
+				services.Request(101)
+			}
+		}
+		allowed := func(context.Context) error { return nil }
+		step, err := b.remover.removeFromSeerr(t.Context(), nil, allowed, media.Movie, 101, time.Now())
+		if err != nil || step != want {
+			t.Errorf("step = %q, %v, want %q", step, err, want)
+		}
 	}
 }
 
@@ -785,12 +852,15 @@ func TestRequestDuringCheck(t *testing.T) {
 		b.services.Request(555)
 		time.Sleep(b.remover.maxCheckTime + 100*time.Millisecond)
 	})
-	if err := b.remover.finishSeerr(t.Context(), b.store); err != nil {
-		t.Fatal(err)
-	}
-	b.expect(changes...)
-	if m := b.store.list[0]; m.InSeerr || !slices.Contains(m.Steps, seerrKept) {
-		t.Errorf("removal = %+v", m)
+	// The check notices the request, and the next try sees that it is newer.
+	for try := range 2 {
+		if err := b.remover.finishSeerr(t.Context(), b.store); err != nil {
+			t.Fatal(err)
+		}
+		b.expect(changes...)
+		if m := b.store.list[0]; m.InSeerr != (try == 0) || slices.Contains(m.Steps, seerrKept) != (try == 1) {
+			t.Errorf("try %d: removal = %+v", try, m)
+		}
 	}
 }
 

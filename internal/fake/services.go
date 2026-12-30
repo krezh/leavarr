@@ -50,6 +50,11 @@ type Services struct {
 	episode time.Time
 	// requested has when titles were requested again, by their entry's ID.
 	requested map[int]time.Time
+	// withdrawn has the requests that are gone, by ID.
+	withdrawn map[string]bool
+	continues bool
+	// extra is how many episodes Plex has that Sonarr doesn't.
+	extra int
 	// deleted has the titles that are gone, by service and ID.
 	deleted map[string]bool
 	// collected has the items of each collection, by server and name.
@@ -326,6 +331,44 @@ func (s *Services) list(name, path string) []map[string]any {
 	return list
 }
 
+// requests returns a page of the requests in Seerr that weren't withdrawn.
+func (s *Services) requests(skip string) []map[string]any {
+	if skip != "" && skip != "0" {
+		return []map[string]any{}
+	}
+	var page struct {
+		Results []map[string]any `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(s.services["seerr"].routes["/api/v1/request"].first), &page); err != nil {
+		panic(err)
+	}
+	return slices.DeleteFunc(page.Results, func(request map[string]any) bool { return s.withdrawn[fmt.Sprint(request["id"])] })
+}
+
+// Withdraw removes a request from Seerr.
+func (s *Services) Withdraw(id int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.withdrawn == nil {
+		s.withdrawn = map[string]bool{}
+	}
+	s.withdrawn[strconv.Itoa(id)] = true
+}
+
+// Shift makes Plex number an episode more than Sonarr does.
+func (s *Services) Shift() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.extra = 1
+}
+
+// Continue makes Sonarr expect more episodes of every series.
+func (s *Services) Continue() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.continues = true
+}
+
 func (s *Services) gone(name string, id any) bool { return s.files[fmt.Sprint(name, " ", id)] }
 
 // itemsOf returns what is on these pages of Plex.
@@ -402,6 +445,9 @@ func (s *Services) series() []map[string]any {
 		size += file["size"].(float64)
 	}
 	for _, series := range list {
+		if s.continues {
+			series["status"] = "continuing"
+		}
 		if len(files) < len(s.list("sonarr", "/api/v3/episode"))-1 {
 			maps.Copy(series["statistics"].(map[string]any), map[string]any{"episodeFileCount": len(files), "sizeOnDisk": size})
 		}
@@ -440,11 +486,19 @@ func (s *Services) current(name, path string, query url.Values) (any, bool) {
 		if s.deleted[fmt.Sprint("seerr ", id+1000)] {
 			return map[string]any{}, true
 		}
-		requests := []map[string]any{{"createdAt": "2020-09-12T10:00:27.000Z"}}
+		requests := []map[string]any{}
+		for _, request := range s.requests(query.Get("skip")) {
+			if request["media"].(map[string]any)["tmdbId"] == float64(id) && (request["type"] == "tv") == strings.Contains(path, "/tv/") {
+				requests = append(requests, request)
+			}
+		}
 		if at, ok := s.requested[id]; ok {
 			requests = append(requests, map[string]any{"createdAt": at})
 		}
 		return map[string]any{"mediaInfo": map[string]any{"id": id + 1000, "status": status, "requests": requests}}, true
+	case at == "seerr/api/v1/request":
+		list := s.requests(query.Get("skip"))
+		return map[string]any{"pageInfo": map[string]any{"results": len(s.requests(""))}, "results": list}, true
 	case at == "plex/library/sections/1/all" && query.Get("type") == "18":
 		list := []map[string]any{{"ratingKey": "90", "title": "Favourites"}}
 		if _, ok := s.collected["plex Leaving soon"]; ok {
@@ -502,16 +556,27 @@ func (s *Services) current(name, path string, query url.Values) (any, bool) {
 			}
 			return map[string]any{"MediaContainer": map[string]any{"totalSize": len(children), "Metadata": children}}, true
 		}
+		if id == "20/allLeaves" {
+			leaves := []map[string]any{}
+			for number := range 2 + s.extra {
+				leaves = append(leaves, map[string]any{"ratingKey": strconv.Itoa(21 + number), "parentIndex": 1, "index": 1 + number})
+			}
+			return map[string]any{"MediaContainer": map[string]any{"totalSize": len(leaves), "Metadata": leaves}}, true
+		}
+		ids, list := strings.Split(id, ","), []any{}
 		for i, all := range []string{"/library/sections/1/all?type=1", "/library/sections/2/all?type=2"} {
 			found := s.services["plex"].routes[all]
 			for _, item := range itemsOf(found.first, found.later) {
-				if item["ratingKey"] == id && !s.deletedInPlex(id) {
+				if key := fmt.Sprint(item["ratingKey"]); slices.Contains(ids, key) && !s.deletedInPlex(key) {
 					item["librarySectionID"] = i + 1
-					return map[string]any{"MediaContainer": map[string]any{"Metadata": []any{item}}}, true
+					if i == 1 {
+						item["Location"] = []map[string]string{{"path": "/tv/Some Show"}}
+					}
+					list = append(list, item)
 				}
 			}
 		}
-		return nil, false
+		return map[string]any{"MediaContainer": map[string]any{"Metadata": list}}, len(list) > 0
 	case at == "radarr/api/v3/movie" && query.Has("tmdbId"):
 		return withID(s.movies(), "tmdbId", query), true
 	case at == "sonarr/api/v3/series" && query.Has("tvdbId"):

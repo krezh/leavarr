@@ -55,7 +55,7 @@ func TestGroupEpisodes(t *testing.T) {
 	first, second := media.EpisodeKey{Season: 1, Episode: 1}, media.EpisodeKey{Season: 1, Episode: 2}
 	title := &media.Title{
 		Kind:    media.Series,
-		Library: []media.LibraryItem{{Server: "plex/main", Libraries: []string{"Shows"}}},
+		Library: []media.LibraryItem{{Server: "plex/main", Libraries: []string{"Shows"}, Episodes: map[media.EpisodeKey]bool{first: true, second: true}}},
 		Managed: []media.ManagedItem{{Manager: "sonarr/main", HasFiles: true, Episodes: map[media.EpisodeKey]bool{first: true, second: true}}},
 		Plays: []media.TitlePlay{
 			{Server: "plex/main", By: kim, At: time.Now(), Watched: true, Episode: first},

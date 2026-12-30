@@ -253,6 +253,9 @@ func TestLoadAndPreview(t *testing.T) {
 	if len(seeding.Torrents) != 1 || !seeding.Torrents[0].Seeding || old.Torrents[0].Seeding {
 		t.Errorf("torrents = %+v, %+v", seeding.Torrents, old.Torrents)
 	}
+	if show := titles["Some Show"]; show.Managed[0].OnDisk != "some show" || !slices.Equal(show.Library[0].OnDisk, []string{"some show"}) {
+		t.Errorf("folders = %q, %q", show.Managed[0].OnDisk, show.Library[0].OnDisk)
+	}
 	if len(titles["Some Show"].Managed[0].Episodes) != 2 {
 		t.Errorf("Some Show = %+v", titles["Some Show"].Managed[0])
 	}
@@ -275,6 +278,38 @@ func TestLoadAndPreview(t *testing.T) {
 	some, _ := cfg.Rules[1].Check(titles["Some Show"], state.Snapshot, time.Now())
 	if got := some.Trace.Children[2].Result; got != rules.Yes {
 		t.Errorf("requester watched every episode = %s", got)
+	}
+}
+
+func TestEpisodeNumbers(t *testing.T) {
+	services := fake.New()
+	services.Shift()
+	cfg, state := load(t, services, fake.Key)
+	for _, title := range state.Snapshot.Titles {
+		if title.Name != "Some Show" {
+			continue
+		}
+		some, _ := cfg.Rules[1].Check(title, state.Snapshot, time.Now())
+		if got := some.Trace.Children[2].Result; len(title.Library[0].Episodes) != 3 || got != rules.Unknown {
+			t.Errorf("episodes = %v, requester watched every episode = %s", title.Library[0].Episodes, got)
+		}
+	}
+
+	_, loader := newLoader(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"TotalRecordCount":4,"Items":[
+			{"Id":"1","ParentIndexNumber":1,"IndexNumber":1,"LocationType":"FileSystem"},
+			{"Id":"2","ParentIndexNumber":1,"IndexNumber":2,"IndexNumberEnd":3},
+			{"Id":"3","ParentIndexNumber":1,"IndexNumber":4,"LocationType":"Virtual"},
+			{"Id":"4"}]}`)
+	}), fake.Key, newMemory())
+	c, kind, err := clientOf(loader.connections, "jellyfin/main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	episodes, err := c.episodeNumbers(t.Context(), kind, "s")
+	want := map[media.EpisodeKey]bool{{Season: 1, Episode: 1}: true, {Season: 1, Episode: 2}: true, {Season: 1, Episode: 3}: true, {Season: media.NoNumber, Episode: media.NoNumber}: true}
+	if err != nil || !maps.Equal(episodes, want) {
+		t.Errorf("episodes = %v, %v", episodes, err)
 	}
 }
 

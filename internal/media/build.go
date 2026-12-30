@@ -107,9 +107,12 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 
 	// names has which titles have a name, those that aren't in a library too.
 	names := map[string][]string{}
-	addName := func(t *Title, name string) {
-		if !slices.Contains(names[name], t.Key) {
-			names[name] = append(names[name], t.Key)
+	addName := func(t *Title, title string, year int) {
+		// The history may not know the year.
+		for _, name := range []string{nameKey(t.Kind, title, year), nameKey(t.Kind, title, 0)} {
+			if !slices.Contains(names[name], t.Key) {
+				names[name] = append(names[name], t.Key)
+			}
 		}
 	}
 	for _, item := range src.Managed {
@@ -119,7 +122,7 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 		}
 		t := title(keys[0], item.Kind, item.Title, item.Year)
 		t.Managed = append(t.Managed, item)
-		addName(t, nameKey(item.Kind, item.Title, item.Year))
+		addName(t, item.Title, item.Year)
 	}
 	torrents := byHash(src.Torrents)
 	for _, t := range titles {
@@ -130,8 +133,9 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 		key := itemKey(item.Server, item.ID)
 		t := title(key, item.Kind, item.Title, item.Year)
 		t.Library = append(t.Library, item)
-		addName(t, nameKey(item.Kind, item.Title, item.Year))
+		addName(t, item.Title, item.Year)
 	}
+	markDoubles(titles)
 
 	// The requests together can know more IDs of a title than its copies.
 	requested := aliases{ids: &groups{parent: maps.Clone(ids.parent)}, titles: map[string][]*Title{}}
@@ -154,7 +158,12 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 		}
 	}
 
-	snapshot := &Snapshot{Covered: src.Covered, HasTorrents: src.HasTorrents, Libraries: src.Libraries, Accounts: accounts}
+	snapshot := &Snapshot{Covered: src.Covered, HasTorrents: src.HasTorrents, Libraries: src.Libraries, Accounts: accounts, Former: map[string]IDs{}}
+	for key, former := range src.Former {
+		if _, listed := ids.parent[key]; !listed {
+			snapshot.Former[key] = former
+		}
+	}
 	reported := map[*Title][]reportedPlay{}
 	known := map[string]map[string]bool{}
 	numbers := episodeNumbers{}
@@ -164,7 +173,24 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 		if known[kind] == nil {
 			known[kind] = people.having(kind)
 		}
-		found, unclear := placePlay(play, ids, titles, requested, names)
+		found, unclear := []*Title(nil), false
+		former, gone := snapshot.Former[itemKey(play.Server, play.ItemID)]
+		if gone && play.IDs == (IDs{}) {
+			with := play
+			with.IDs = former
+			found, unclear = placePlay(with, ids, titles, requested, names)
+			// With the name of another title, it could be that one too.
+			named := names[nameKey(play.Kind, play.Title, play.Year)]
+			if !slices.ContainsFunc(found, func(t *Title) bool { return slices.Contains(named, t.Key) }) {
+				for _, key := range named {
+					found, unclear = append(found, titles[key]), true
+				}
+			}
+		}
+		if len(found) == 0 {
+			found, unclear = placePlay(play, ids, titles, requested, names)
+			unclear = unclear || gone
+		}
 		if len(found) == 0 {
 			snapshot.UnplacedPlays++
 		}
@@ -280,7 +306,8 @@ func (a aliases) of(kind Kind, ids IDs) (found []*Title) {
 // placePlay returns every title that a play could be of, and whether that isn't
 // clear. The item's ID on the server changes when a file is added again, and
 // another title can get it, so all IDs count. The name only does if no ID says
-// what it is, for titles on the same server whose IDs aren't others.
+// what it is, for titles whose IDs aren't others. Those on the same server come
+// first.
 func placePlay(play Play, ids *groups, titles map[string]*Title, requested aliases, names map[string][]string) (found []*Title, unclear bool) {
 	add := func(t *Title) {
 		if !slices.Contains(found, t) {
@@ -313,13 +340,45 @@ func placePlay(play Play, ids *groups, titles map[string]*Title, requested alias
 	}
 	// The item has another name now, or another title has the same one, so it
 	// could be another title.
-	unclear = len(found) > 0
-	for _, key := range names[name] {
-		if t := titles[key]; t.onServer(play.Server) && !t.differs(play.IDs) {
+	listed := len(found) > 0
+	unclear = listed || (play.Kind == Movie && play.Year == 0)
+	addNamed := func(name string, sure bool) {
+		for _, key := range names[name] {
+			t := titles[key]
+			there := t.onServer(play.Server)
+			// If the server doesn't list the item any more, it could be what only
+			// another one has.
+			if t.differs(play.IDs) || (listed && !there) {
+				continue
+			}
 			add(t)
+			unclear = unclear || !there || !sure
 		}
 	}
+	addNamed(name, true)
+	if play.Kind == Movie && play.Year != 0 && !listed {
+		addNamed(nameKey(play.Kind, play.Title, play.Year-1), false)
+		addNamed(nameKey(play.Kind, play.Title, play.Year+1), false)
+	}
 	return found, unclear || len(found) > 1
+}
+
+// ItemIDs returns the IDs of everything that the media servers list or once
+// listed, by its key. The history of an episode has no IDs of its series.
+func (s *Snapshot) ItemIDs() map[string]IDs {
+	list := map[string]IDs{}
+	if s == nil {
+		return list
+	}
+	maps.Copy(list, s.Former)
+	for _, title := range s.Titles {
+		for _, item := range title.Library {
+			if item.IDs != (IDs{}) {
+				list[itemKey(item.Server, item.ID)] = item.IDs
+			}
+		}
+	}
+	return list
 }
 
 func (t *Title) onServer(server string) bool {

@@ -175,7 +175,8 @@ func (r *Rule) DeletesOnServers(title *media.Title) []media.LibraryItem {
 // copies returns the copies on media servers that the rule covers.
 func (r *Rule) copies(title *media.Title) []media.LibraryItem {
 	items := slices.DeleteFunc(slices.Clone(title.Library), func(item media.LibraryItem) bool { return !slices.Contains(r.Servers, item.Server) })
-	return r.Libraries.filter().covered(items)
+	covered, _ := r.Libraries.filter().covered(items)
+	return covered
 }
 
 // target has the keys under which the countdown of a title or a part is stored.

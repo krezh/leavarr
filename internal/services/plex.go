@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -15,6 +16,8 @@ import (
 const (
 	plexCollections = "18"
 	plexSeasons     = "3"
+	// plexDetails is of how many items the details are loaded at once.
+	plexDetails = 100
 )
 
 type plexItem struct {
@@ -22,6 +25,7 @@ type plexItem struct {
 	ParentRatingKey       text   `json:"parentRatingKey"`
 	Section               text   `json:"librarySectionID"`
 	Index                 *int   `json:"index"`
+	ParentIndex           *int   `json:"parentIndex"`
 	Title                 string `json:"title"`
 	Smart                 text   `json:"smart"`
 	Thumb                 string `json:"thumb"`
@@ -40,9 +44,14 @@ type plexItem struct {
 	Media []struct {
 		VideoResolution text `json:"videoResolution"`
 		Part            []struct {
-			ID   text  `json:"id"`
-			Size int64 `json:"size"`
+			ID   text   `json:"id"`
+			Size int64  `json:"size"`
+			File string `json:"file"`
 		}
+	}
+	// Location has the folders of a series, but only in its details.
+	Location []struct {
+		Path string `json:"path"`
 	}
 }
 
@@ -132,6 +141,9 @@ func (c *client) plexSection(ctx context.Context, name, key, library string, kin
 		if err != nil {
 			return err
 		}
+		if err := c.plexFolders(ctx, items); err != nil {
+			return err
+		}
 	}
 
 	// The list above may leave out some tags of a title, so ask which titles
@@ -182,6 +194,29 @@ func (c *client) plexSection(ctx context.Context, name, key, library string, kin
 		})
 		if err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// plexFolders adds the folders of series.
+func (c *client) plexFolders(ctx context.Context, items map[string]*media.LibraryItem) error {
+	for ids := range slices.Chunk(slices.Sorted(maps.Keys(items)), plexDetails) {
+		var details struct{ MediaContainer struct{ Metadata []plexItem } }
+		for i := range ids {
+			ids[i] = url.PathEscape(ids[i])
+		}
+		if err := unlessGone(c.get(ctx, "/library/metadata/"+strings.Join(ids, ","), nil, &details)); err != nil {
+			return fmt.Errorf("folders of series: %w", err)
+		}
+		for _, m := range details.MediaContainer.Metadata {
+			item := items[string(m.RatingKey)]
+			if item == nil {
+				continue
+			}
+			for _, folder := range m.Location {
+				item.OnDisk = append(item.OnDisk, media.DiskName(folder.Path))
+			}
 		}
 	}
 	return nil
@@ -261,6 +296,7 @@ func (m *plexItem) item(server string, kind media.Kind) media.LibraryItem {
 		for _, file := range version.Part {
 			sizes = append(sizes, file.Size)
 			item.Files = append(item.Files, fileKey(string(file.ID), file.Size))
+			item.OnDisk = append(item.OnDisk, media.DiskName(file.File))
 		}
 	}
 	slices.Sort(item.Files)

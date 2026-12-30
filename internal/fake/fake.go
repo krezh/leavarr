@@ -81,7 +81,7 @@ func routes() map[string]service {
 			"/api/v3/tag":            {`[]`, ""},
 			"/api/v3/qualityprofile": {`[{"id":1,"name":"HD"}]`, ""},
 			"/api/v3/history":        {`{"totalRecords":0,"records":[]}`, ""},
-			"/api/v3/series":         {`[{"id":5,"title":"Some Show","year":2010,"tvdbId":200,"added":"` + isoAgo(301) + `","status":"ended","monitored":true,"qualityProfileId":1,"statistics":{"episodeFileCount":2,"sizeOnDisk":6000000000}}]`, ""},
+			"/api/v3/series":         {`[{"id":5,"title":"Some Show","path":"/data/tv/Some Show","year":2010,"tvdbId":200,"added":"` + isoAgo(301) + `","status":"ended","monitored":true,"qualityProfileId":1,"statistics":{"episodeFileCount":2,"sizeOnDisk":6000000000}}]`, ""},
 			"/api/v3/episode": {`[
 				{"id":51,"seasonNumber":0,"episodeNumber":1,"hasFile":true,"episodeFileId":1,"episodeFile":{"size":1000000000,"dateAdded":"` + isoAgo(300) + `"}},
 				{"id":52,"seasonNumber":1,"episodeNumber":1,"hasFile":true,"episodeFileId":2,"episodeFile":{"size":2000000000,"dateAdded":"` + isoAgo(290) + `"}},

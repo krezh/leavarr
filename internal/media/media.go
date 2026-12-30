@@ -35,9 +35,13 @@ type LibraryItem struct {
 	Genres   []string
 	Rating   float64
 	Size     int64
-	// Files identifies the files of a movie, each with its size. Of a series it
-	// has the episodes with theirs, but only if a rule could delete it there.
-	Files       []string
+	// Files identifies the files of a movie, each as its ID, a colon and its size.
+	// Of a series it has the episodes with theirs, but only if a rule could delete
+	// it there.
+	Files []string
+	// OnDisk has the names of the files of a movie, or of the folders of a
+	// series, as DiskName returns them.
+	OnDisk      []string
 	Resolution  string
 	Collections []string
 	Labels      []string
@@ -45,6 +49,9 @@ type LibraryItem struct {
 	Poster string
 	// Seasons has the seasons of a series, by number.
 	Seasons map[int]LibrarySeason
+	// Episodes has the episodes of a series as the server numbers them, but only
+	// if it matters to a rule and they are known.
+	Episodes map[EpisodeKey]bool `json:",omitempty"`
 }
 
 // LibrarySeason is a season on a media server.
@@ -67,11 +74,14 @@ type ManagedItem struct {
 	// ID is the manager's own ID, and FileID that of a movie's file.
 	ID, FileID int
 	FileSize   int64
-	Kind       Kind
-	Title      string
-	Year       int
-	IDs        IDs
-	HasFiles   bool
+	// OnDisk is the name of a movie's file or a series' folder, as DiskName
+	// returns it.
+	OnDisk   string
+	Kind     Kind
+	Title    string
+	Year     int
+	IDs      IDs
+	HasFiles bool
 	// Added is when the manager got the title, which stays the same when files
 	// are replaced.
 	Added            time.Time
@@ -184,6 +194,9 @@ type Sources struct {
 	Torrents []Torrent
 	// Links lists accounts known to belong to the same person.
 	Links []Account
+	// Former has the IDs of what the media servers listed before, as
+	// Snapshot.ItemIDs returns them.
+	Former map[string]IDs
 	// Covered has the media servers with a source of watch data.
 	Covered map[string]bool
 	// Libraries has the names of the libraries on each server.
@@ -241,6 +254,9 @@ type Title struct {
 	Requests []TitleRequest
 	Plays    []TitlePlay
 	Torrents []Torrent
+	// Doubles has the media servers with another entry that could be the same
+	// title.
+	Doubles []string `json:",omitempty"`
 	// Protections are added by Snapshot.Protect.
 	Protections []Protection `json:"-"`
 	// Votes are added by Snapshot.SetVotes.
@@ -271,6 +287,8 @@ type Snapshot struct {
 	people *people
 	// Accounts has every account that the services know.
 	Accounts []Account
+	// Former is the same as in Sources, without what is listed again.
+	Former map[string]IDs `json:",omitempty"`
 	// UnplacedPlays counts plays of titles that aren't in any library.
 	UnplacedPlays int
 }

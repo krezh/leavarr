@@ -28,9 +28,9 @@ type PartMatch struct {
 	// match.
 	Reason, Why, Kept string
 	Leaves            time.Time
-	// Ready is true once the grace period is over.
-	Ready bool
+	// Since and Ready are the same as in Match.
 	Since time.Time
+	Ready bool
 	Way   int
 	Size  int64
 
@@ -123,7 +123,7 @@ func (r *Rule) checkParts(v *view, snapshot *media.Snapshot, now time.Time) Matc
 		result, kept := r.judge(p, snapshot, now)
 		part := PartMatch{
 			Part: *p.part, State: result.State, Reason: result.Reason, Why: result.Why, Kept: result.Kept, Leaves: result.Leaves,
-			Ready: result.Ready, Since: v.title.PartSince[media.RuleKey{Rule: r.Name, Key: p.part.Suffix()}], Way: result.Way, Size: p.managed.Size, kept: kept,
+			Ready: result.Ready, Since: result.Since, Way: result.Way, Size: p.managed.Size, kept: kept,
 		}
 		if part.State == Stays {
 			part.Why = r.stays(p, result.Trace, now)

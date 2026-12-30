@@ -79,9 +79,17 @@ func Build(src Sources) *Snapshot {
 	return snapshot
 }
 
-// BuildWithConflicts also returns the history rows whose episode numbers
-// conflict after matching the trackers to their media servers.
-func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
+// Correction is what a history row has to remember.
+type Correction struct {
+	// Renumbered is true if its number could be of another episode.
+	Renumbered bool
+	// Series has other series that its episode is or was of.
+	Series []Earlier
+}
+
+// BuildWithConflicts also returns what the history rows have to remember after
+// matching them to the media servers, by their source and ID.
+func BuildWithConflicts(src Sources) (*Snapshot, map[string]map[string]Correction) {
 	accounts := accountsOf(src)
 	people := newPeople(accounts)
 	ids := &groups{parent: map[string]string{}}
@@ -129,13 +137,16 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 		t.setTorrents(torrents)
 	}
 
+	listed := map[string]IDs{}
 	for _, item := range src.Library {
 		key := itemKey(item.Server, item.ID)
 		t := title(key, item.Kind, item.Title, item.Year)
+		item.EpisodeSizes = nil
 		t.Library = append(t.Library, item)
 		addName(t, item.Title, item.Year)
+		listed[key] = item.IDs
 	}
-	markDoubles(titles)
+	doubles := markDoubles(titles)
 
 	// The requests together can know more IDs of a title than its copies.
 	requested := aliases{ids: &groups{parent: maps.Clone(ids.parent)}, titles: map[string][]*Title{}}
@@ -158,12 +169,31 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 		}
 	}
 
-	snapshot := &Snapshot{Covered: src.Covered, HasTorrents: src.HasTorrents, Libraries: src.Libraries, Accounts: accounts, Former: map[string]IDs{}}
-	for key, former := range src.Former {
-		if _, listed := ids.parent[key]; !listed {
-			snapshot.Former[key] = former
-		}
+	snapshot := &Snapshot{Covered: src.Covered, HasTorrents: src.HasTorrents, Libraries: src.Libraries, Accounts: accounts}
+	snapshot.setFormer(src.Before, listed)
+	byRoot := snapshot.setPast(src.Before, titles, doubles)
+	at := src.At
+	if at.IsZero() {
+		at = time.Now()
 	}
+	snapshot.setLinks(src, func(item string) *Title { return titles[ids.find(item)] }, at)
+	snapshot.setFiles(src.Before, src.Library, at)
+	episodes := snapshot.episodesNow(src, at)
+	plays := placer{snapshot: snapshot, ids: ids, titles: titles, requested: requested, names: names, listed: listed, byRoot: byRoot, own: map[*Title][]string{}}
+	corrections := map[string]map[string]Correction{}
+	correct := func(play Play, change func(*Correction)) {
+		if play.HistoryID == "" {
+			return
+		}
+		if corrections[play.Source] == nil {
+			corrections[play.Source] = map[string]Correction{}
+		}
+		correction := corrections[play.Source][play.HistoryID]
+		change(&correction)
+		corrections[play.Source][play.HistoryID] = correction
+	}
+	// Resolve every conflicting report before placing any of its copies.
+	wrong := map[int]bool{}
 	reported := map[*Title][]reportedPlay{}
 	known := map[string]map[string]bool{}
 	numbers := episodeNumbers{}
@@ -173,28 +203,21 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 		if known[kind] == nil {
 			known[kind] = people.having(kind)
 		}
-		found, unclear := []*Title(nil), false
-		former, gone := snapshot.Former[itemKey(play.Server, play.ItemID)]
-		if gone && play.IDs == (IDs{}) {
-			with := play
-			with.IDs = former
-			found, unclear = placePlay(with, ids, titles, requested, names)
-			// With the name of another title, it could be that one too.
-			named := names[nameKey(play.Kind, play.Title, play.Year)]
-			if !slices.ContainsFunc(found, func(t *Title) bool { return slices.Contains(named, t.Key) }) {
-				for _, key := range named {
-					found, unclear = append(found, titles[key]), true
-				}
+		if series := episodes.otherSeries(play); len(series) > 0 {
+			play.Earlier = slices.Concat(play.Earlier, series)
+			correct(play, func(c *Correction) { c.Series = series })
+		}
+		found, unclear, others := plays.place(play)
+		if episodes.moved(play, found) {
+			wrong[index] = true
+			if play.EpisodeID != "" {
+				numbers[serverEpisode{play.Server, play.EpisodeID}] = EpisodeKey{}
 			}
 		}
-		if len(found) == 0 {
-			found, unclear = placePlay(play, ids, titles, requested, names)
-			unclear = unclear || gone
-		}
-		if len(found) == 0 {
+		if len(found)+len(others) == 0 {
 			snapshot.UnplacedPlays++
 		}
-		for _, t := range found {
+		for i, t := range slices.Concat(found, others) {
 			placed := TitlePlay{
 				Server:  play.Server,
 				By:      people.resolve(play.By),
@@ -203,18 +226,16 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 				Open:    play.Open,
 				Percent: play.Percent,
 				Watched: play.Watched,
-				Episode: play.Episode,
-				Unclear: unclear || play.Kind != t.Kind || t.differs(play.IDs) || t.requestsDiffer(play.IDs),
+				Episode: play.Episode, EpisodeID: play.EpisodeID, Replaced: snapshot.replaced(play),
+				Unclear: unclear || i >= len(found) || play.Kind != t.Kind || t.differs(play.IDs) || t.requestsDiffer(play.IDs),
 			}
 			if play.ItemID != "" && t.has(play.Server, play.ItemID) {
 				placed.Item = play.ItemID
 			}
-			reported[t] = append(reported[t], reportedPlay{TitlePlay: placed, index: index, source: play.Source, episodeID: play.EpisodeID, known: known[kind][placed.By.ID]})
+			reported[t] = append(reported[t], reportedPlay{TitlePlay: placed, index: index, source: play.Source, known: known[kind][placed.By.ID]})
 		}
 	}
 
-	// Resolve every conflicting report before placing any of its copies.
-	wrong := map[int]bool{}
 	for t, plays := range reported {
 		if t.Kind == Series {
 			findConflicts(plays, wrong, numbers)
@@ -223,7 +244,7 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 	for _, t := range titles {
 		for i := range reported[t] {
 			p := &reported[t][i]
-			if t.Kind == Series && (wrong[p.index] || src.Plays[p.index].Renumbered || numbers.mixed(p.Server, p.episodeID)) {
+			if t.Kind == Series && (wrong[p.index] || src.Plays[p.index].Renumbered || numbers.mixed(p.Server, p.EpisodeID)) {
 				p.Episode = EpisodeKey{Season: NoNumber, Episode: NoNumber}
 			}
 		}
@@ -237,16 +258,12 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string][]string) {
 			cmp.Compare(a.Key, b.Key),
 		)
 	})
-	var conflicts map[string][]string
 	for i, play := range src.Plays {
-		if play.Kind == Series && play.HistoryID != "" && !play.Renumbered && (wrong[i] || numbers.mixed(play.Server, play.EpisodeID)) {
-			if conflicts == nil {
-				conflicts = map[string][]string{}
-			}
-			conflicts[play.Source] = append(conflicts[play.Source], play.HistoryID)
+		if play.Kind == Series && !play.Renumbered && (wrong[i] || numbers.mixed(play.Server, play.EpisodeID)) {
+			correct(play, func(c *Correction) { c.Renumbered = true })
 		}
 	}
-	return snapshot, conflicts
+	return snapshot, corrections
 }
 
 // byHash returns the torrents by their hash in lower case. Several clients can
@@ -363,24 +380,6 @@ func placePlay(play Play, ids *groups, titles map[string]*Title, requested alias
 	return found, unclear || len(found) > 1
 }
 
-// ItemIDs returns the IDs of everything that the media servers list or once
-// listed, by its key. The history of an episode has no IDs of its series.
-func (s *Snapshot) ItemIDs() map[string]IDs {
-	list := map[string]IDs{}
-	if s == nil {
-		return list
-	}
-	maps.Copy(list, s.Former)
-	for _, title := range s.Titles {
-		for _, item := range title.Library {
-			if item.IDs != (IDs{}) {
-				list[itemKey(item.Server, item.ID)] = item.IDs
-			}
-		}
-	}
-	return list
-}
-
 func (t *Title) onServer(server string) bool {
 	return slices.ContainsFunc(t.Library, func(item LibraryItem) bool { return item.Server == server })
 }
@@ -399,13 +398,6 @@ func (t *Title) differs(ids IDs) bool {
 // requestsDiffer reports the same of the requests.
 func (t *Title) requestsDiffer(ids IDs) bool {
 	return slices.ContainsFunc(t.Requests, func(request TitleRequest) bool { return ids.differ(request.IDs) })
-}
-
-// differ reports whether both know an ID of the same service, and not the same.
-func (ids IDs) differ(other IDs) bool {
-	return (ids.TMDB != 0 && other.TMDB != 0 && ids.TMDB != other.TMDB) ||
-		(ids.TVDB != 0 && other.TVDB != 0 && ids.TVDB != other.TVDB) ||
-		(ids.IMDB != "" && other.IMDB != "" && !strings.EqualFold(ids.IMDB, other.IMDB))
 }
 
 // A server can report a different parent series after renumbering an episode.
@@ -458,9 +450,7 @@ func MarkRenumbered(plays, changed map[string]Play) {
 type reportedPlay struct {
 	TitlePlay
 	source string
-	// episodeID is the server's own ID of the episode.
-	episodeID string
-	index     int // index in Sources.Plays
+	index  int // index in Sources.Plays
 	// known is true if the person's account on the server is known.
 	known bool
 }
@@ -546,7 +536,7 @@ func findConflicts(reported []reportedPlay, wrong map[int]bool, numbers episodeN
 	for a, b := range nearby(reported) {
 		x, y := &reported[a], &reported[b]
 		if x.Episode == y.Episode || !x.Episode.Numbered() || !y.Episode.Numbered() || !x.otherReport(y) ||
-			(x.episodeID != y.episodeID && x.episodeID != "" && y.episodeID != "") {
+			(x.EpisodeID != y.EpisodeID && x.EpisodeID != "" && y.EpisodeID != "") {
 			continue
 		}
 		from, to := x.Span()
@@ -554,8 +544,8 @@ func findConflicts(reported []reportedPlay, wrong map[int]bool, numbers episodeN
 		if from.Before(otherTo) && otherFrom.Before(to) {
 			for _, p := range []*reportedPlay{x, y} {
 				wrong[p.index] = true
-				if p.episodeID != "" {
-					numbers[serverEpisode{p.Server, p.episodeID}] = EpisodeKey{}
+				if p.EpisodeID != "" {
+					numbers[serverEpisode{p.Server, p.EpisodeID}] = EpisodeKey{}
 				}
 			}
 		}
@@ -664,7 +654,9 @@ func withoutEchoes(kind Kind, reported []reportedPlay) []TitlePlay {
 			if other.At.After(play.At) {
 				play.At = other.At
 			}
-			play.Item, play.Watched, play.Percent = cmp.Or(play.Item, other.Item), play.Watched || other.Watched, max(play.Percent, other.Percent)
+			play.Item, play.EpisodeID = cmp.Or(play.Item, other.Item), cmp.Or(play.EpisodeID, other.EpisodeID)
+			play.Watched, play.Percent = play.Watched || other.Watched, max(play.Percent, other.Percent)
+			play.Replaced = play.Replaced || other.Replaced
 		}
 		play.Unclear = play.Unclear || slices.ContainsFunc(before[i], func(j int) bool { return !reported[j].Unclear })
 		plays = append(plays, play.TitlePlay)

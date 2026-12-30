@@ -196,7 +196,9 @@ type Match struct {
 	Rest  string      `json:"rest,omitempty"`
 	Parts []PartMatch `json:"-"`
 
-	// Ready is true once the grace period is over.
+	// Since is when the grace period started, or zero if that isn't stored, and
+	// Ready is true once it is over.
+	Since       time.Time `json:"-"`
 	Ready       bool      `json:"-"`
 	LastWatched time.Time `json:"-"`
 	Facts       []Setting `json:"-"`
@@ -205,18 +207,23 @@ type Match struct {
 	Items []media.LibraryItem `json:"-"`
 }
 
-// leaves is when the grace period is over, and whether it is. If nothing is
-// stored about when the rule started to match, the grace period starts now.
-func (r *Rule) leaves(v *view, now time.Time) (time.Time, bool) {
+// leaves is when the grace period started, when it is over, and whether it is. If
+// nothing is stored about when the rule started to match, it starts now. It
+// starts again whenever someone watches the title, or what could be the same.
+func (r *Rule) leaves(v *view, now time.Time) (since, leaves time.Time, ready bool) {
 	grace, _ := ParsePeriod(r.GracePeriod)
 	since, ok := v.title.Since[r.Name]
 	if v.part != nil {
 		since, ok = v.title.PartSince[media.RuleKey{Rule: r.Name, Key: v.part.Suffix()}]
 	}
 	if !ok {
-		return grace.After(now), false
+		return time.Time{}, grace.After(now), false
 	}
-	return grace.After(since), !grace.After(since).After(now)
+	for _, play := range slices.Concat(v.plays, v.guesses) {
+		since = later(since, play.At)
+	}
+	leaves = grace.After(since)
+	return since, leaves, !leaves.After(now)
 }
 
 // Warnings returns settings that are valid but probably mistakes.
@@ -466,6 +473,8 @@ func (r *Rule) judge(v *view, snapshot *media.Snapshot, now time.Time) (Match, [
 		match.Reason = "Watched on several servers, which could number its episodes differently"
 	case match.Trace.Result == Unknown && r.numberedOtherwise(v) != "":
 		match.Reason = media.ServiceName(r.numberedOtherwise(v)) + " and " + manager + " don't have the same episodes"
+	case match.Trace.Result == Unknown && v.managed != nil && len(r.allWatchedOn(v.title)) > 0:
+		match.Reason = media.ServiceName(r.allWatchedOn(v.title)[0]) + " has other files now than when it was watched"
 	case match.Trace.Result == Unknown:
 		match.Reason = "Missing data"
 	case v.managed == nil && v.elsewhere != "":
@@ -490,7 +499,7 @@ func (r *Rule) judge(v *view, snapshot *media.Snapshot, now time.Time) (Match, [
 		return match, kept
 	}
 	match.State, match.Way = Leaving, 1
-	match.Leaves, match.Ready = r.leaves(v, now)
+	match.Since, match.Leaves, match.Ready = r.leaves(v, now)
 	if r.When.Any != nil {
 		match.Way += slices.IndexFunc(match.Trace.Children, func(t Trace) bool { return t.Result == Yes })
 	}

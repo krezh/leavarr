@@ -140,6 +140,8 @@ func mergePlay(old, play media.Play) media.Play {
 
 // withHistory preserves evidence that can disappear even on a full refresh.
 func withHistory(old, play media.Play) media.Play {
+	itemID := play.ItemID
+	play = play.After(old)
 	if play.Kind == media.Series && old.Kind == media.Series && play.Server == old.Server {
 		if play.EpisodeID == "" {
 			play.EpisodeID = old.EpisodeID
@@ -157,7 +159,7 @@ func withHistory(old, play media.Play) media.Play {
 		// Losing a number must not make another report with the same
 		// episode ID look certain. A changed parent is also ambiguous.
 		play.Renumbered = play.Renumbered || old.Renumbered ||
-			(old.ItemID != "" && play.ItemID != "" && old.ItemID != play.ItemID) ||
+			(old.ItemID != "" && itemID != "" && old.ItemID != itemID) ||
 			(old.EpisodeID != "" && play.EpisodeID != old.EpisodeID) ||
 			(old.Episode.Numbered() && old.Episode != play.Episode)
 	}
@@ -167,20 +169,21 @@ func withHistory(old, play media.Play) media.Play {
 	return play
 }
 
-// rememberConflicts updates only newly ambiguous rows. The combined plays use
+// remember updates only the rows with something new. The combined plays use
 // connection names, but the cache needs each tracker's own server IDs.
-func (l *Loader) rememberConflicts(ctx context.Context, source string, ids []string) error {
+func (l *Loader) remember(ctx context.Context, source string, corrections map[string]media.Correction) error {
 	plays, sync, err := l.cache.Plays(ctx, source)
 	if err != nil {
 		return err
 	}
-	changed := make(map[string]media.Play, len(ids))
-	for _, id := range ids {
+	changed := make(map[string]media.Play, len(corrections))
+	for id, correction := range corrections {
 		play, ok := plays[id]
 		if !ok {
 			return errors.New("play missing from cache")
 		}
-		play.Renumbered = true
+		play.Renumbered = play.Renumbered || correction.Renumbered
+		play.Earlier = slices.Concat(play.Earlier, correction.Series)
 		changed[id] = play
 	}
 	return l.cache.SavePlays(ctx, source, changed, sync, false)

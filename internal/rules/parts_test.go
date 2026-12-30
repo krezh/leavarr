@@ -45,7 +45,7 @@ func newPartBench(t *testing.T, kind, when string) *partBench {
 	}
 	title := &media.Title{
 		Kind:    media.Series,
-		Library: []media.LibraryItem{{Server: "plex/main", ID: "1", Kind: media.Series, IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}, Episodes: item.Known}},
+		Library: []media.LibraryItem{{Server: "plex/main", ID: "1", Kind: media.Series, IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}, Episodes: listed(item.Known)}},
 		Managed: []media.ManagedItem{item},
 	}
 	return &partBench{t, partRule(t, kind, when), title, &media.Snapshot{Titles: []*media.Title{title}, Covered: map[string]bool{"plex/main": true}}, now}
@@ -54,6 +54,7 @@ func newPartBench(t *testing.T, kind, when string) *partBench {
 func (b *partBench) watch(season, episode, days int) {
 	b.title.Plays = append(b.title.Plays, media.TitlePlay{
 		Server: "plex/main", Episode: media.EpisodeKey{Season: season, Episode: episode}, At: b.now.AddDate(0, 0, -days), Watched: true, By: media.Person{ID: "a", Name: "Alex"},
+		EpisodeID: fmt.Sprint(media.EpisodeKey{Season: season, Episode: episode}),
 	})
 }
 

@@ -295,21 +295,259 @@ func TestEpisodeNumbers(t *testing.T) {
 		}
 	}
 
-	_, loader := newLoader(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprint(w, `{"TotalRecordCount":4,"Items":[
-			{"Id":"1","ParentIndexNumber":1,"IndexNumber":1,"LocationType":"FileSystem"},
-			{"Id":"2","ParentIndexNumber":1,"IndexNumber":2,"IndexNumberEnd":3},
-			{"Id":"3","ParentIndexNumber":1,"IndexNumber":4,"LocationType":"Virtual"},
-			{"Id":"4"}]}`)
+	_, loader := newLoader(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("includeItemTypes") {
+		case "Movie,Series":
+			_, _ = fmt.Fprint(w, `{"TotalRecordCount":1,"Items":[{"Id":"S-1","Type":"Series","Name":"Some Show"}]}`)
+		case "Episode":
+			_, _ = fmt.Fprint(w, `{"TotalRecordCount":5,"Items":[
+				{"Id":"1","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":1,"LocationType":"FileSystem","MediaSources":[{"Id":"1","Size":10},{"Id":"9","Size":20}]},
+				{"Id":"2","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":2,"IndexNumberEnd":3},
+				{"Id":"3","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":4,"LocationType":"Virtual"},
+				{"Id":"4","SeriesId":"s1"},
+				{"Id":"5","SeriesId":"s2","ParentIndexNumber":1,"IndexNumber":1}]}`)
+		default:
+			services.ServeHTTP(w, r)
+		}
 	}), fake.Key, newMemory())
-	c, kind, err := clientOf(loader.connections, "jellyfin/main")
+	index := slices.IndexFunc(loader.connections, func(c config.NamedConnection) bool { return c.Kind == "jellyfin" })
+	loaded, err := loadJellyfin(t.Context(), "jellyfin/main", loader.connections[index].Connection, env{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	episodes, err := c.episodeNumbers(t.Context(), kind, "s")
-	want := map[media.EpisodeKey]bool{{Season: 1, Episode: 1}: true, {Season: 1, Episode: 2}: true, {Season: 1, Episode: 3}: true, {Season: media.NoNumber, Episode: media.NoNumber}: true}
-	if err != nil || !maps.Equal(episodes, want) {
-		t.Errorf("episodes = %v, %v", episodes, err)
+	want := map[string][]media.EpisodeKey{"1": {{Season: 1, Episode: 1}}, "2": {{Season: 1, Episode: 2}, {Season: 1, Episode: 3}}, "4": {{Season: media.NoNumber, Episode: media.NoNumber}}}
+	if episodes := loaded.library[0].Episodes; !reflect.DeepEqual(episodes, want) {
+		t.Errorf("episodes = %v", episodes)
+	}
+	check := func(loaded *part) {
+		t.Helper()
+		if sizes := loaded.library[0].EpisodeSizes["1"]; !slices.Equal(sizes, []int64{10, 20}) {
+			t.Errorf("sizes = %v", sizes)
+		}
+		if len(loaded.orphans) != 1 || loaded.orphans[0].ID != "s2" || !reflect.DeepEqual(loaded.orphans[0].Episodes, map[string][]media.EpisodeKey{"5": {{Season: 1, Episode: 1}}}) {
+			t.Errorf("orphans = %+v", loaded.orphans)
+		}
+	}
+	check(loaded)
+
+	_, loader = newLoader(t, onPlex(services, func() string { return `{"ratingKey":"s1","title":"Some Show"}` }, func() string {
+		return `{"ratingKey":"1","grandparentRatingKey":"s1","parentIndex":1,"index":1,"Media":[{"Part":[{"id":1,"size":10}]},{"Part":[{"id":2,"size":20}]}]},
+			{"ratingKey":"5","grandparentRatingKey":"s2","parentIndex":1,"index":1}`
+	}), fake.Key, newMemory())
+	index = slices.IndexFunc(loader.connections, func(c config.NamedConnection) bool { return c.Kind == "plex" })
+	loaded, err = loadPlex(t.Context(), "plex/main", loader.connections[index].Connection, env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded.library = slices.DeleteFunc(loaded.library, func(item media.LibraryItem) bool { return item.ID != "s1" })
+	check(loaded)
+}
+
+// A load without a server says so.
+func TestPartial(t *testing.T) {
+	down := false
+	services := fake.Handler()
+	_, loader := newLoader(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down && strings.HasPrefix(r.URL.Path, "/plex/") {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		services.ServeHTTP(w, r)
+	}), fake.Key, newMemory())
+	for _, down = range []bool{false, true, false} {
+		loader.Load(t.Context())
+		link, ok := loader.State().Snapshot.Links["item/plex/main/11"]["movie/tmdb/101"]
+		if !ok || !link.Until.IsZero() {
+			t.Errorf("down = %t: %+v, %t", down, link, ok)
+		}
+	}
+}
+
+// onPlex answers for the series and episodes on Plex, and leaves the rest to the
+// other handler.
+func onPlex(services http.Handler, series func() string, episodes func() string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		list := ""
+		if r.URL.Path == "/plex/library/sections/2/all" {
+			switch query := r.URL.Query(); {
+			case query.Get("type") == "2" && len(query) <= 4 && series != nil:
+				list = series()
+			case query.Get("type") == "4":
+				list = episodes()
+			}
+		}
+		if list == "" {
+			services.ServeHTTP(w, r)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"MediaContainer":{"totalSize":%d,"Metadata":[%s]}}`, strings.Count(list, `"ratingKey"`), list)
+	})
+}
+
+// The numbers match again after Plex made the first episode a special, but the
+// new first one wasn't watched.
+func TestMovedEpisode(t *testing.T) {
+	const same = `{"ratingKey":"21","grandparentRatingKey":"20","parentIndex":1,"index":1},{"ratingKey":"22","grandparentRatingKey":"20","parentIndex":1,"index":2}`
+	const moved = `{"ratingKey":"21","grandparentRatingKey":"20","parentIndex":0,"index":1},{"ratingKey":"23","grandparentRatingKey":"20","parentIndex":1,"index":1},{"ratingKey":"22","grandparentRatingKey":"20","parentIndex":1,"index":2}`
+	for _, unit := range []string{"series", "seasons", "episodes"} {
+		t.Run(unit, func(t *testing.T) {
+			leaves := same
+			cache := newMemory()
+			cfg, loader := newLoader(t, onPlex(fake.Handler(), nil, func() string { return leaves }), fake.Key, cache)
+			rule := &loader.rules[1]
+			rule.For, rule.When = unit, &rules.Condition{Field: "watched_every_episode", Is: "not_empty"}
+			if unit != "series" {
+				rule.ReturningSeries = ""
+			}
+			if unit == "episodes" {
+				rule.When = &rules.Condition{Field: "last_watched", Is: "not_empty"}
+			}
+			check := func(want rules.State) {
+				t.Helper()
+				loader.Load(t.Context())
+				state := loader.State()
+				for _, title := range state.Snapshot.Titles {
+					if title.Name != "Some Show" {
+						continue
+					}
+					match, _ := rule.Check(title, state.Snapshot, time.Now())
+					got := match.State
+					for _, part := range match.Parts {
+						if part.Season == 1 && part.Episode <= 1 {
+							got = part.State
+						}
+					}
+					if got != want {
+						t.Errorf("%s, want %s: %q %+v", got, want, match.Reason, match.Parts)
+					}
+				}
+			}
+			check(rules.Leaving)
+			leaves = moved
+			check(rules.LeftOut)
+
+			// It stays that way when Plex doesn't list the special any more.
+			leaves = strings.SplitN(moved, "},", 2)[1]
+			loader = NewLoader(cfg.Connections.All(), loader.rules, cache)
+			check(rules.LeftOut)
+		})
+	}
+}
+
+// An episode can be of another series, or another one can have its number.
+func TestEpisodeOfAnotherSeries(t *testing.T) {
+	const other = `{"ratingKey":"20","title":"Some Show","year":2010,"Guid":[{"id":"tvdb://200"}]},{"ratingKey":"40","title":"Other Show","year":2011,"Guid":[{"id":"tvdb://400"}]}`
+	episode := func(id, series string, season, number int) string {
+		return fmt.Sprintf(`{"ratingKey":%q,"grandparentRatingKey":%q,"parentIndex":%d,"index":%d}`, id, series, season, number)
+	}
+	first, second, replaced := episode("21", "20", 1, 1), episode("22", "20", 1, 2), episode("23", "20", 1, 1)
+	for what, tt := range map[string]struct {
+		loads []string
+		want  rules.State
+		// other is true if the other series could have been watched.
+		other bool
+	}{
+		"other series and number": {[]string{episode("21", "40", 0, 1) + "," + replaced + "," + second, replaced + "," + second}, rules.LeftOut, true},
+		"other series":            {[]string{episode("21", "40", 1, 1) + "," + replaced + "," + second, replaced + "," + second}, rules.LeftOut, true},
+		"was a special":           {[]string{first + "," + episode("23", "20", 0, 1) + "," + second, replaced + "," + second, replaced + "," + second}, rules.LeftOut, false},
+		"was another number":      {[]string{first + "," + second + "," + episode("23", "20", 1, 3), replaced + "," + second}, rules.LeftOut, false},
+		"new file":                {[]string{first + "," + second, replaced + "," + second, replaced + "," + second}, rules.LeftOut, false},
+		"two files":               {[]string{first + "," + episode("23", "20", 0, 1) + "," + second, first + "," + replaced + "," + second}, rules.LeftOut, false},
+		"same files":              {[]string{first + "," + second, first + "," + second}, rules.Leaving, false},
+	} {
+		episodes, cache := "", newMemory()
+		cfg, loader := newLoader(t, onPlex(fake.Handler(), func() string { return other }, func() string { return episodes }), fake.Key, cache)
+		rule := &loader.rules[1]
+		rule.When = &rules.Condition{Field: "watched_every_episode", Is: "not_empty"}
+		check := func(when string) {
+			state, checked := loader.State(), 0
+			for _, title := range state.Snapshot.Titles {
+				switch title.Name {
+				case "Some Show":
+					checked++
+					if match, _ := rule.Check(title, state.Snapshot, time.Now()); match.State != tt.want {
+						t.Errorf("%s, %s: %s %q", what, when, match.State, match.Reason)
+					}
+				case "Other Show":
+					checked++
+					if (len(title.Plays) > 0) != tt.other || slices.ContainsFunc(title.Plays, func(play media.TitlePlay) bool { return !play.Unclear }) {
+						t.Errorf("%s, %s: other plays = %+v", what, when, title.Plays)
+					}
+				}
+			}
+			if checked != 2 {
+				t.Errorf("%s, %s: %d series", what, when, checked)
+			}
+		}
+		for _, episodes = range tt.loads {
+			loader.Load(t.Context())
+		}
+		check("after all loads")
+		loader = NewLoader(cfg.Connections.All(), loader.rules, cache)
+		loader.Load(t.Context())
+		check("with only the history")
+	}
+}
+
+// What was deleted is still known when something else gets its place.
+func TestRememberRemoved(t *testing.T) {
+	_, loader := newLoader(t, fake.Handler(), fake.Key, newMemory())
+	loader.Load(t.Context())
+	named := func(title *media.Title) bool { return title.Name == "Seen Movie" }
+	titles := loader.State().Snapshot.Titles
+	title := titles[slices.IndexFunc(titles, named)]
+	if err := loader.removed(t.Context(), title, &rules.Plan{Whole: true, Managed: &title.Managed[0], Actions: []rules.Action{{Kind: rules.Delete}}}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(loader.State().Snapshot.Titles, named) {
+		t.Error("still listed")
+	}
+	if former := loader.loaded.Former["item/plex/main/11"]; !slices.Equal(former, []media.IDs{{TMDB: 101}}) {
+		t.Errorf("former = %+v", former)
+	}
+	if links := loader.loaded.Links["item/plex/main/11"]; links["movie/tmdb/101"].Until.IsZero() {
+		t.Errorf("links = %+v", links)
+	}
+}
+
+// A refreshed history entry can say less, or something else, than before.
+func TestHistoryKeepsTitle(t *testing.T) {
+	old := media.Play{Kind: media.Movie, Server: "s", ItemID: "a", IDs: media.IDs{TMDB: 5, IMDB: "tt5"}}
+	less := withHistory(old, media.Play{Kind: media.Movie, Server: "s", IDs: media.IDs{IMDB: "tt5"}})
+	if less.ItemID != "a" || less.IDs != old.IDs || len(less.Earlier) != 0 {
+		t.Errorf("with less: %+v", less)
+	}
+	other := media.Play{Kind: media.Movie, Server: "s", ItemID: "b", IDs: media.IDs{TMDB: 6}}
+	changed := withHistory(old, withHistory(less, other))
+	changed = withHistory(changed, other)
+	if changed.ItemID != "b" || changed.IDs != other.IDs || len(changed.Earlier) != 1 || changed.Earlier[0].ItemID != "a" || changed.Earlier[0].IDs != old.IDs {
+		t.Errorf("with something else: %+v", changed)
+	}
+
+	film := func(server, id string, tmdb int) media.LibraryItem {
+		return media.LibraryItem{Server: server, ID: id, Kind: media.Movie, Title: fmt.Sprint("Film ", tmdb), IDs: media.IDs{TMDB: tmdb}}
+	}
+	for _, title := range media.Build(media.Sources{Library: []media.LibraryItem{film("p", "1", 5), film("s", "b", 6)}, Plays: []media.Play{changed}}).Titles {
+		if len(title.Plays) != 1 || !title.Plays[0].Unclear {
+			t.Errorf("%s: plays = %+v", title.Name, title.Plays)
+		}
+	}
+}
+
+func TestPlayingWhatWasLinked(t *testing.T) {
+	b := newBench(t, plenty)
+	snapshot := b.loader.State().Snapshot
+	index := slices.IndexFunc(snapshot.Titles, func(title *media.Title) bool { return title.Name == "Some Show" })
+	title := snapshot.Titles[index]
+	b.services.Play("10")
+	for linked, want := range map[bool]string{false: "", true: "Someone is watching something on Plex that could be the same title"} {
+		snapshot.Past = map[string]string{}
+		if linked {
+			snapshot.Past["item/plex/main/10"] = title.Key
+		}
+		if got, err := b.remover.beingWatched(t.Context(), title); err != nil || got != want {
+			t.Errorf("linked = %t: %q, %v", linked, got, err)
+		}
 	}
 }
 
@@ -373,6 +611,11 @@ func TestSecondLoad(t *testing.T) {
 	third := NewLoader(other, cfg.Rules, cache)
 	if err := third.Restore(ctx); err != nil || third.State().Snapshot != nil {
 		t.Errorf("restored a load of other connections, err = %v", err)
+	}
+	// What the items were is still known.
+	third.Load(ctx)
+	if former := third.State().Snapshot.Former; len(former) == 0 {
+		t.Error("forgot what isn't listed any more")
 	}
 }
 

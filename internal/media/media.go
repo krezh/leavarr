@@ -49,9 +49,12 @@ type LibraryItem struct {
 	Poster string
 	// Seasons has the seasons of a series, by number.
 	Seasons map[int]LibrarySeason
-	// Episodes has the episodes of a series as the server numbers them, but only
-	// if it matters to a rule and they are known.
-	Episodes map[EpisodeKey]bool `json:",omitempty"`
+	// Episodes has how the server numbers the episodes of a series, by its own ID
+	// of each file.
+	Episodes map[string][]EpisodeKey `json:",omitempty"`
+	// EpisodeSizes has the sizes of the files of each, with 0 if one isn't known.
+	// It is only there for Build.
+	EpisodeSizes map[string][]int64 `json:"-"`
 }
 
 // LibrarySeason is a season on a media server.
@@ -172,6 +175,9 @@ type Play struct {
 	PriorEpisodeIDs []string `json:",omitempty"`
 	// Renumbered means that the same history entry has had conflicting episode IDs or numbers.
 	Renumbered bool
+	// Earlier has what the same history entry said before about its title, and of
+	// which other series the server said that the episode is.
+	Earlier []Earlier `json:",omitempty"`
 	// Source and HistoryID identify the cached row that reported it.
 	Source, HistoryID string `json:"-"`
 }
@@ -194,9 +200,14 @@ type Sources struct {
 	Torrents []Torrent
 	// Links lists accounts known to belong to the same person.
 	Links []Account
-	// Former has the IDs of what the media servers listed before, as
-	// Snapshot.ItemIDs returns them.
-	Former map[string]IDs
+	// Before is the last result, or nil if there is none.
+	Before *Snapshot
+	// At is when this was loaded, or zero for now.
+	At time.Time
+	// Partial is true if a connection is missing.
+	Partial bool
+	// Orphans has the episodes of series that a server didn't list, by series.
+	Orphans []LibraryItem
 	// Covered has the media servers with a source of watch data.
 	Covered map[string]bool
 	// Libraries has the names of the libraries on each server.
@@ -233,6 +244,10 @@ type TitlePlay struct {
 	Percent float64
 	Watched bool
 	Episode EpisodeKey
+	// EpisodeID is the server's own ID of the episode, or empty if it isn't known.
+	EpisodeID string `json:",omitempty"`
+	// Replaced is true if the server has another file for the episode since then.
+	Replaced bool `json:",omitempty"`
 	// Item is the ID of the copy that was watched, or empty if that isn't known.
 	Item string `json:",omitempty"`
 	// Unclear is true if it could be of another title, or the same view as
@@ -287,8 +302,22 @@ type Snapshot struct {
 	people *people
 	// Accounts has every account that the services know.
 	Accounts []Account
-	// Former is the same as in Sources, without what is listed again.
-	Former map[string]IDs `json:",omitempty"`
+	// Former has the IDs that items on the media servers had before, by the key of
+	// the item, without those that it has now. The history of an episode has no
+	// IDs of its series.
+	Former map[string][]IDs `json:",omitempty"`
+	// FormerPlaces has where episodes on the media servers were before, in the
+	// same way.
+	FormerPlaces map[string][]Place `json:",omitempty"`
+	// MovedAt is when each of those was first somewhere else.
+	MovedAt map[string]time.Time `json:",omitempty"`
+	// ServerFiles has the files of the episodes, by their key.
+	ServerFiles map[string]ServerFile `json:",omitempty"`
+	// Links has the IDs that items could have been, by the key of the item.
+	Links map[string]map[string]Link `json:",omitempty"`
+	// Past links all keys that were ever of one title, or of two that could have
+	// been the same. It has one of them for each of the others.
+	Past map[string]string `json:",omitempty"`
 	// UnplacedPlays counts plays of titles that aren't in any library.
 	UnplacedPlays int
 }

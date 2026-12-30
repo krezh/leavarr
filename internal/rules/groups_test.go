@@ -55,12 +55,12 @@ func TestGroupEpisodes(t *testing.T) {
 	first, second := media.EpisodeKey{Season: 1, Episode: 1}, media.EpisodeKey{Season: 1, Episode: 2}
 	title := &media.Title{
 		Kind:    media.Series,
-		Library: []media.LibraryItem{{Server: "plex/main", Libraries: []string{"Shows"}, Episodes: map[media.EpisodeKey]bool{first: true, second: true}}},
+		Library: []media.LibraryItem{{Server: "plex/main", Libraries: []string{"Shows"}, Episodes: map[string][]media.EpisodeKey{"e1": {first, second}}}},
 		Managed: []media.ManagedItem{{Manager: "sonarr/main", HasFiles: true, Episodes: map[media.EpisodeKey]bool{first: true, second: true}}},
 		Plays: []media.TitlePlay{
-			{Server: "plex/main", By: kim, At: time.Now(), Watched: true, Episode: first},
-			{Server: "plex/main", By: kim, At: time.Now(), Watched: true, Episode: second},
-			{Server: "plex/main", By: sam, At: time.Now(), Watched: true, Episode: second},
+			{Server: "plex/main", By: kim, At: time.Now(), Watched: true, Episode: first, EpisodeID: "e1"},
+			{Server: "plex/main", By: kim, At: time.Now(), Watched: true, Episode: second, EpisodeID: "e1"},
+			{Server: "plex/main", By: sam, At: time.Now(), Watched: true, Episode: second, EpisodeID: "e1"},
 		},
 	}
 	series := strings.NewReplacer("movies", "series", "radarr", "sonarr", "    steps:", "    returning_series: ignore\n    steps:").Replace(settings)

@@ -1,7 +1,7 @@
 package rules_test
 
 import (
-	"slices"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +116,15 @@ func TestSharedWithOtherLibrary(t *testing.T) {
 	}
 }
 
+// listed returns the episodes as a media server lists them.
+func listed(episodes map[media.EpisodeKey]bool) map[string][]media.EpisodeKey {
+	list := map[string][]media.EpisodeKey{}
+	for episode := range episodes {
+		list[fmt.Sprint(episode)] = []media.EpisodeKey{episode}
+	}
+	return list
+}
+
 // Two servers can give one episode two numbers.
 func TestEpisodesOnTwoServers(t *testing.T) {
 	const every = "{ field: watched_every_episode, is: not_empty }"
@@ -123,6 +132,7 @@ func TestEpisodesOnTwoServers(t *testing.T) {
 		return media.Play{
 			Server: server, ItemID: "1", Kind: media.Series, By: media.Account{Keys: []string{"plex:1"}, Name: "Alex"},
 			At: time.Now().AddDate(0, 0, -episode), Watched: true, Percent: 100, Episode: media.EpisodeKey{Season: 1, Episode: episode},
+			EpisodeID: fmt.Sprint(media.EpisodeKey{Season: 1, Episode: episode}),
 		}
 	}
 	plex, jellyfin := "plex/main", "jellyfin/main"
@@ -146,11 +156,47 @@ func TestEpisodesOnTwoServers(t *testing.T) {
 			Known:    map[media.EpisodeKey]bool{{Season: 1, Episode: 1}: true, {Season: 1, Episode: 2}: true},
 		}}}
 		for _, server := range []string{plex, jellyfin} {
-			src.Library = append(src.Library, media.LibraryItem{Server: server, ID: "1", Kind: media.Series, Title: "The Show", IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}, Episodes: src.Managed[0].Episodes})
+			src.Library = append(src.Library, media.LibraryItem{Server: server, ID: "1", Kind: media.Series, Title: "The Show", IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}, Episodes: listed(src.Managed[0].Episodes)})
 		}
 		match := matchOf(t, seriesRule(t, tt.when), src)
 		if match.State != tt.want || (tt.want == rules.LeftOut && !strings.HasPrefix(match.Reason, "Watched on several servers")) {
 			t.Errorf("%s: %s %q", what, match.State, match.Reason)
+		}
+	}
+}
+
+// Only views of the files that a server has now make sure that every episode was
+// watched.
+func TestEveryFileWatched(t *testing.T) {
+	first, second, special := media.EpisodeKey{Season: 1, Episode: 1}, media.EpisodeKey{Season: 1, Episode: 2}, media.EpisodeKey{Season: 0, Episode: 1}
+	both := map[media.EpisodeKey]bool{first: true, second: true}
+	for what, tt := range map[string]struct {
+		library []map[string][]media.EpisodeKey
+		want    rules.State
+	}{
+		"same files":             {[]map[string][]media.EpisodeKey{{"1": {first}, "2": {second}}}, rules.Leaving},
+		"and a special":          {[]map[string][]media.EpisodeKey{{"1": {first}, "2": {second}, "3": {special}}}, rules.Leaving},
+		"another file":           {[]map[string][]media.EpisodeKey{{"9": {first}, "2": {second}}}, rules.LeftOut},
+		"another file too":       {[]map[string][]media.EpisodeKey{{"1": {first}, "9": {first}, "2": {second}}}, rules.LeftOut},
+		"special is in the file": {[]map[string][]media.EpisodeKey{{"1": {first}, "2": {second}, "3": {special, second}}}, rules.LeftOut},
+		"copy with other files":  {[]map[string][]media.EpisodeKey{{"1": {first}, "2": {second}}, {"8": {first}, "9": {second}}}, rules.Leaving},
+		"files in two copies":    {[]map[string][]media.EpisodeKey{{"1": {first}, "9": {second}}, {"8": {first}, "2": {second}}}, rules.LeftOut},
+	} {
+		src := media.Sources{Managed: []media.ManagedItem{{Manager: "sonarr/main", ID: 1, Kind: media.Series, Title: "The Show", IDs: media.IDs{TVDB: 5}, HasFiles: true, Episodes: both, Known: both}}}
+		for i, episodes := range tt.library {
+			src.Library = append(src.Library, media.LibraryItem{Server: "plex/main", ID: fmt.Sprint("s", i), Kind: media.Series, Title: "The Show", IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}, Episodes: episodes})
+		}
+		for id, episode := range map[string]media.EpisodeKey{"1": first, "2": second} {
+			src.Plays = append(src.Plays, media.Play{Server: "plex/main", ItemID: "s0", Kind: media.Series, By: media.Account{Keys: []string{"plex:1"}, Name: "Alex"}, At: time.Now(), Watched: true, Episode: episode, EpisodeID: id})
+		}
+		for _, is := range []string{"not_empty", "empty"} {
+			want := tt.want
+			if is == "empty" && want == rules.Leaving {
+				want = rules.Stays
+			}
+			if match := matchOf(t, seriesRule(t, "{ field: watched_every_episode, is: "+is+" }"), src); match.State != want || (want == rules.LeftOut && match.Reason != "Plex has other files now than when it was watched") {
+				t.Errorf("%s, %s: %s %q", what, is, match.State, match.Reason)
+			}
 		}
 	}
 }
@@ -179,7 +225,7 @@ func TestEpisodesInAnotherOrder(t *testing.T) {
 			Episodes: episodes(101, 102), Known: episodes(1, 101, 102),
 		}
 		src := media.Sources{
-			Library: []media.LibraryItem{{Server: "plex/main", ID: "1", Kind: media.Series, Title: "The Show", IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}, Episodes: tt.onPlex}},
+			Library: []media.LibraryItem{{Server: "plex/main", ID: "1", Kind: media.Series, Title: "The Show", IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}, Episodes: listed(tt.onPlex)}},
 			Managed: []media.ManagedItem{managed},
 			// Someone also started one elsewhere.
 			Plays: []media.Play{{Server: "jellyfin/main", ItemID: "1", Kind: media.Series, By: media.Account{Keys: []string{"plex:2"}, Name: "Kim"}, At: time.Now().AddDate(0, 0, -10), Percent: 10, Episode: media.EpisodeKey{Season: 1, Episode: 1}}},
@@ -189,20 +235,13 @@ func TestEpisodesInAnotherOrder(t *testing.T) {
 			src.Plays = append(src.Plays, media.Play{
 				Server: "plex/main", ItemID: "1", Kind: media.Series, By: media.Account{Keys: []string{"plex:1"}, Name: "Alex"},
 				At: time.Now().AddDate(0, 0, -number), Watched: true, Percent: 100, Episode: media.EpisodeKey{Season: 1, Episode: number + 1},
+				EpisodeID: fmt.Sprint(media.EpisodeKey{Season: 1, Episode: number + 1}),
 			})
 		}
 		rule := seriesRule(t, "{ field: watched_every_episode, is: not_empty }")
 		match := matchOf(t, rule, src)
 		if match.State != tt.want || (tt.want == rules.LeftOut && match.Reason != "Plex and Sonarr don't have the same episodes") {
 			t.Errorf("%s: %s %q", what, match.State, match.Reason)
-		}
-		title := media.Build(src).Titles[0]
-		if servers := rule.NeedsEpisodes(title); len(servers) != 1 || servers[0] != "plex/main" {
-			t.Errorf("servers = %q", servers)
-		}
-		title.Plays = slices.DeleteFunc(title.Plays, func(play media.TitlePlay) bool { return play.Watched && play.Episode.Episode == 2 })
-		if servers := rule.NeedsEpisodes(title); len(servers) != 0 {
-			t.Errorf("servers = %q, but not every episode was watched", servers)
 		}
 	}
 }
@@ -217,13 +256,13 @@ func TestViewsOfFormerItems(t *testing.T) {
 	play := media.Play{Server: "jellyfin/main", ItemID: "gone", Kind: media.Series, Title: "The Office", At: time.Now(), Watched: true, Episode: media.EpisodeKey{Season: 1, Episode: 1}}
 	renamed := play
 	renamed.Title = "Kontoret"
-	former := media.Build(media.Sources{Library: []media.LibraryItem{show("jellyfin/main", "gone", "Any", 5)}}).ItemIDs()
+	former := media.Build(media.Sources{Library: []media.LibraryItem{show("jellyfin/main", "gone", "Any", 5)}})
 	// It is remembered over several loads.
-	former = media.Build(media.Sources{Former: former}).ItemIDs()
+	former = media.Build(media.Sources{Before: former})
 
 	for what, tt := range map[string]struct {
 		play   media.Play
-		former map[string]media.IDs
+		former *media.Snapshot
 		want   rules.State
 		other  int
 	}{
@@ -234,7 +273,7 @@ func TestViewsOfFormerItems(t *testing.T) {
 	} {
 		src := media.Sources{
 			Library: []media.LibraryItem{show("plex/main", "1", "The Office", 5), show("jellyfin/main", "2", "The Office", 6)},
-			Managed: []media.ManagedItem{managed}, Plays: []media.Play{tt.play}, Former: tt.former,
+			Managed: []media.ManagedItem{managed}, Plays: []media.Play{tt.play}, Before: tt.former,
 		}
 		if match := matchOf(t, seriesRule(t, "{ field: last_watched, is: empty }"), src); match.State != tt.want {
 			t.Errorf("%s: %s %q", what, match.State, match.Reason)

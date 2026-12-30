@@ -158,7 +158,7 @@ func TestReasons(t *testing.T) {
 		}
 		title := &media.Title{
 			Kind:    kind,
-			Library: []media.LibraryItem{{Server: "plex/main", Libraries: []string{"Movies"}, Added: ago(1000), Episodes: map[media.EpisodeKey]bool{{Season: 1, Episode: 1}: true}}},
+			Library: []media.LibraryItem{{Server: "plex/main", Libraries: []string{"Movies"}, Added: ago(1000), Episodes: map[string][]media.EpisodeKey{"e1": {{Season: 1, Episode: 1}}}}},
 			Managed: []media.ManagedItem{{
 				Manager: manager, HasFiles: true, Downloaded: ago(70), LastEpisodeAdded: ago(300), Status: "ended",
 				Episodes: map[media.EpisodeKey]bool{{Season: 1, Episode: 1}: true},
@@ -169,7 +169,7 @@ func TestReasons(t *testing.T) {
 		}
 		for _, person := range by {
 			title.Plays = append(title.Plays, media.TitlePlay{
-				Server: "plex/main", By: person, At: ago(watched), Watched: true, Episode: media.EpisodeKey{Season: 1, Episode: 1},
+				Server: "plex/main", By: person, At: ago(watched), Watched: true, Episode: media.EpisodeKey{Season: 1, Episode: 1}, EpisodeID: "e1",
 			})
 		}
 		return title

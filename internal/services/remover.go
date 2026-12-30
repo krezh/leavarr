@@ -805,8 +805,8 @@ func (c *client) nowPlaying(ctx context.Context, kind string) ([]playing, error)
 // the last load, or have given it another ID. It returns why the title has to
 // stay, if it does.
 func (r *Remover) beingWatched(ctx context.Context, title *media.Title) (string, error) {
-	listed := map[string]bool{}
-	for _, other := range r.loader.State().Snapshot.Titles {
+	listed, snapshot := map[string]bool{}, r.loader.State().Snapshot
+	for _, other := range snapshot.Titles {
 		for _, item := range other.Library {
 			listed[item.Server+"/"+item.ID] = true
 		}
@@ -827,6 +827,9 @@ func (r *Remover) beingWatched(ctx context.Context, title *media.Title) (string,
 		for _, p := range list {
 			if slices.ContainsFunc(title.Library, func(item media.LibraryItem) bool { return item.Server == server && item.ID == p.item }) {
 				return "Someone is watching it", nil
+			}
+			if snapshot.WasLinked(title, server, p.item) {
+				return "Someone is watching something on " + media.ServiceName(server) + " that could be the same title", nil
 			}
 			if !listed[server+"/"+p.item] && p.couldBe(title.Kind) {
 				return "Someone is watching something on " + media.ServiceName(server) + " that wasn't there at the last load", nil

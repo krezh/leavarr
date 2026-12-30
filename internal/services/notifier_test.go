@@ -257,6 +257,24 @@ func TestInboxLeaving(t *testing.T) {
 	}
 }
 
+// After someone watched it, a title leaves later, so people are told again.
+func TestLeavingAfterView(t *testing.T) {
+	b, n := newNotified(t, plenty)
+	now, snapshot := time.Now(), *b.loader.State().Snapshot
+	snapshot.Titles = slices.DeleteFunc(slices.Clone(snapshot.Titles), func(title *media.Title) bool { return title.Name != "Seen Movie" })
+	title := snapshot.Titles[0]
+	rule := &b.loader.rules[0]
+	rule.When = &rules.Condition{Field: "year", Is: "equals", Value: title.Year}
+	title.Since = map[string]time.Time{rule.Name: now.AddDate(0, 0, -100)}
+	for i, tt := range []struct{ days, messages int }{{55, 1}, {54, 2}, {54, 2}, {5, 2}} {
+		title.Plays = []media.TitlePlay{{Server: "plex/main", At: now.AddDate(0, 0, -tt.days), Unclear: true}}
+		n.leaves(t.Context(), &snapshot, now)
+		if got := len(b.messages("discord")); got != tt.messages {
+			t.Errorf("%d: %d messages, want %d", i, got, tt.messages)
+		}
+	}
+}
+
 func TestInboxProtections(t *testing.T) {
 	b, n := newNotified(t, plenty)
 	b.store.paused = true

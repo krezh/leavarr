@@ -168,6 +168,7 @@ func (l *Loader) removed(ctx context.Context, title *media.Title, plan *rules.Pl
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		loaded := *l.loaded
+		loaded.Remember()
 		loaded.Titles = nil
 		for _, t := range l.loaded.Titles {
 			if t.Key == title.Key {

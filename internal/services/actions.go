@@ -224,7 +224,7 @@ func goneFrom(state State, removal media.Removal) error {
 	listed := false
 	for _, title := range state.Snapshot.Titles {
 		// It could be another copy even if that isn't sure.
-		if media.Relate(title.PossibleKeys(), removal.Keys) == media.Unrelated {
+		if media.Relate(title.PossibleKeys(), removal.Keys) == media.Unrelated && !state.Snapshot.CouldBe(title, removal.Keys) {
 			continue
 		}
 		if slices.ContainsFunc(title.Managed, func(item media.ManagedItem) bool { return item.HasFiles }) {

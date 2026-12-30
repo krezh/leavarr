@@ -79,13 +79,14 @@ func (t *Title) couldBe(other *Title) bool {
 	if t.Kind == Movie && t.Year != 0 && other.Year != 0 && max(t.Year-other.Year, other.Year-t.Year) > 1 {
 		return false
 	}
-	return !slices.ContainsFunc(t.Library, func(item LibraryItem) bool { return other.differs(item.IDs) }) &&
-		!slices.ContainsFunc(t.Managed, func(item ManagedItem) bool { return other.differs(item.IDs) })
+	return !t.apart(other)
 }
 
-// markDoubles finds the titles that could be the same, although no ID says so.
-// The same files are enough even if the IDs say that they aren't.
-func markDoubles(titles map[string]*Title) {
+// markDoubles finds the titles that could be the same, although no ID says so,
+// and returns those of each. The same files are enough even if the IDs say that
+// they aren't.
+func markDoubles(titles map[string]*Title) map[*Title][]*Title {
+	doubles := map[*Title][]*Title{}
 	named, stored := map[string][]*Title{}, map[string][]*Title{}
 	add := func(to map[string][]*Title, key string, t *Title) {
 		if !slices.Contains(to[key], t) {
@@ -112,9 +113,10 @@ func markDoubles(titles map[string]*Title) {
 		for _, group := range groups {
 			for _, t := range group {
 				for _, other := range group {
-					if t == other || !same(t, other) {
+					if t == other || slices.Contains(doubles[t], other) || !same(t, other) {
 						continue
 					}
+					doubles[t] = append(doubles[t], other)
 					for _, item := range other.Library {
 						t.Doubles = append(t.Doubles, item.Server)
 					}
@@ -128,4 +130,5 @@ func markDoubles(titles map[string]*Title) {
 		slices.Sort(t.Doubles)
 		t.Doubles = slices.Compact(t.Doubles)
 	}
+	return doubles
 }

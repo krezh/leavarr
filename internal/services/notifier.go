@@ -425,7 +425,7 @@ func leavingNotice(title *media.Title, since int64) string {
 	return fmt.Sprintf("gone/%s/%d", title.Key, since)
 }
 
-// leavingSeasons groups the seasons that leave by when they started to.
+// leavingSeasons groups the seasons that leave by when their grace period started.
 func leavingSeasons(match rules.Match) map[int64][]rules.PartMatch {
 	found := map[int64][]rules.PartMatch{}
 	for _, part := range match.Parts {
@@ -498,8 +498,8 @@ func (n *Notifier) leaves(ctx context.Context, snapshot *media.Snapshot, now tim
 				}
 				continue
 			}
-			if since, counted := title.Since[match.Rule]; counted {
-				tell(match.Rule, match.Leaves, since.Unix(), nil)
+			if !match.Since.IsZero() {
+				tell(match.Rule, match.Leaves, match.Since.Unix(), nil)
 				break
 			}
 		}

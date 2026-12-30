@@ -543,6 +543,12 @@ func (s *Services) current(name, path string, query url.Values) (any, bool) {
 		return map[string]any{"TotalRecordCount": len(list), "Items": list}, true
 	case at == "plex/status/sessions" && s.playing != "":
 		return map[string]any{"MediaContainer": map[string]any{"Metadata": []map[string]string{{"ratingKey": s.playing}}}}, true
+	case at == "plex/library/sections/2/all" && query.Get("type") == "4":
+		list := []map[string]any{}
+		for number := range 2 + s.extra {
+			list = append(list, map[string]any{"ratingKey": strconv.Itoa(21 + number), "grandparentRatingKey": "20", "parentIndex": 1, "index": 1 + number})
+		}
+		return map[string]any{"MediaContainer": map[string]any{"totalSize": len(list), "Metadata": list}}, true
 	case strings.HasPrefix(at, "plex/library/metadata/"):
 		id := strings.TrimPrefix(at, "plex/library/metadata/")
 		if parent, ok := strings.CutSuffix(id, "/children"); ok {
@@ -555,13 +561,6 @@ func (s *Services) current(name, path string, query url.Values) (any, bool) {
 				children = append(children, map[string]any{"ratingKey": "26", "addedAt": s.episode.Unix()})
 			}
 			return map[string]any{"MediaContainer": map[string]any{"totalSize": len(children), "Metadata": children}}, true
-		}
-		if id == "20/allLeaves" {
-			leaves := []map[string]any{}
-			for number := range 2 + s.extra {
-				leaves = append(leaves, map[string]any{"ratingKey": strconv.Itoa(21 + number), "parentIndex": 1, "index": 1 + number})
-			}
-			return map[string]any{"MediaContainer": map[string]any{"totalSize": len(leaves), "Metadata": leaves}}, true
 		}
 		ids, list := strings.Split(id, ","), []any{}
 		for i, all := range []string{"/library/sections/1/all?type=1", "/library/sections/2/all?type=2"} {

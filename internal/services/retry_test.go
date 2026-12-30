@@ -30,10 +30,7 @@ func TestRetry(t *testing.T) {
 	_, loader := newLoader(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		service, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 		mu.Lock()
-		// Those are only asked for once everything is loaded.
-		if !strings.HasSuffix(r.URL.Path, "/allLeaves") {
-			asked[service]++
-		}
+		asked[service]++
 		broken := down && service == "tracearr"
 		mu.Unlock()
 		if broken {

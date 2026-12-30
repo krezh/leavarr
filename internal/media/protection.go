@@ -160,17 +160,23 @@ func (s *Snapshot) SurelyProtected() map[int64]*Title {
 	return titles
 }
 
-// Protect sets the protections of every title.
+// Protect sets the protections of every title. One can also be for a title that
+// isn't listed any more, but was or could be the same as another one.
 func (s *Snapshot) Protect(list []Protection) {
-	byKey := map[string][]int{}
+	byRoot := map[string][]int{}
 	for i, protection := range list {
 		for _, key := range protection.Keys {
-			byKey[key] = append(byKey[key], i)
+			byRoot[s.root(key)] = append(byRoot[s.root(key)], i)
 		}
 	}
 	for _, title := range s.Titles {
 		title.Protections = nil
-		for _, i := range indexesOf(title, byKey) {
+		var found []int
+		for _, key := range append(title.Keys(), title.Key) {
+			found = append(found, byRoot[s.root(key)]...)
+		}
+		slices.Sort(found)
+		for _, i := range slices.Compact(found) {
 			// If it isn't sure that it is the same title, only a refusal is left out.
 			protection := list[i]
 			protection.Unsure = Relate(title.Keys(), protection.Keys) != SameTitle

@@ -121,7 +121,7 @@ func (v *view) numberedAlike(server string) bool {
 			continue
 		}
 		own := map[media.EpisodeKey]bool{}
-		for episode := range item.Episodes {
+		for episode := range item.HasEpisodes() {
 			if episode.Season != 0 && (v.part == nil || episode.Season == v.part.Season || episode.Season < 0) {
 				own[episode] = true
 			}
@@ -134,31 +134,62 @@ func (v *view) numberedAlike(server string) bool {
 	return found
 }
 
-// NeedsEpisodes returns the servers of which it matters to the rule how they
-// number the episodes of a series, since all could have been watched there.
-func (r *Rule) NeedsEpisodes(title *media.Title) []string {
+// episodeOn is an episode by the server's own ID and number of it.
+type episodeOn struct {
+	id     string
+	number media.EpisodeKey
+}
+
+// everyFile reports whether these are all episodes that a server lists now in one
+// of its copies. A number can be of another episode than before, and a file can
+// have been replaced. Specials don't count.
+func (v *view) everyFile(server string, watched map[episodeOn]bool) bool {
+	return slices.ContainsFunc(v.title.Library, func(item media.LibraryItem) bool {
+		if item.Server != server || len(item.Episodes) == 0 {
+			return false
+		}
+		for id, episodes := range item.Episodes {
+			for _, episode := range episodes {
+				if episode.Season != 0 && (v.part == nil || episode.Season == v.part.Season) && !watched[episodeOn{id, episode}] {
+					return false
+				}
+			}
+		}
+		return true
+	})
+}
+
+// allWatchedOn returns the servers where every episode of the series, or of a
+// season, could have been watched, if that matters to the rule.
+func (r *Rule) allWatchedOn(title *media.Title) []string {
 	managed := r.managed(title)
 	if title.Kind != r.kind() || managed == nil || !r.When.uses(func(field string) bool { return field == "watched_every_episode" }) {
 		return nil
 	}
-	watched := map[string]map[media.EpisodeKey]bool{}
+	type viewer struct{ on, id string }
+	watched := map[viewer]map[media.EpisodeKey]bool{}
 	for _, play := range title.Plays {
-		if watched[play.Server] == nil {
-			watched[play.Server] = map[media.EpisodeKey]bool{}
+		by := viewer{play.Server, play.By.ID}
+		if watched[by] == nil {
+			watched[by] = map[media.EpisodeKey]bool{}
 		}
-		watched[play.Server][play.Episode] = true
+		watched[by][play.Episode] = watched[by][play.Episode] || play.Watched
 	}
 	var servers []string
 	for _, server := range r.Servers {
-		all, seasons := len(managed.Episodes) > 0, map[int]bool{}
-		for episode := range managed.Episodes {
-			seen := watched[server][episode]
-			before, known := seasons[episode.Season]
-			seasons[episode.Season] = seen && (before || !known)
-			all = all && seen
-		}
-		if all || (r.unit() != "" && slices.Contains(slices.Collect(maps.Values(seasons)), true)) {
-			servers = append(servers, server)
+		for by, episodes := range watched {
+			if by.on != server || slices.Contains(servers, server) {
+				continue
+			}
+			all, seasons := len(managed.Episodes) > 0, map[int]bool{}
+			for episode := range managed.Episodes {
+				before, known := seasons[episode.Season]
+				seasons[episode.Season] = episodes[episode] && (before || !known)
+				all = all && episodes[episode]
+			}
+			if all || (r.unit() != "" && slices.Contains(slices.Collect(maps.Values(seasons)), true)) {
+				servers = append(servers, server)
+			}
 		}
 	}
 	return servers
@@ -170,7 +201,7 @@ func (r *Rule) numberedOtherwise(v *view) string {
 	if v.managed == nil {
 		return ""
 	}
-	for _, server := range r.NeedsEpisodes(v.title) {
+	for _, server := range r.allWatchedOn(v.title) {
 		if !v.numberedAlike(server) {
 			return server
 		}
@@ -251,7 +282,7 @@ var fields = map[string]field{
 			return unknownValue
 		}
 		type viewer struct{ id, on string }
-		watched := map[viewer]map[media.EpisodeKey]bool{}
+		watched, files := map[viewer]map[media.EpisodeKey]bool{}, map[viewer]map[episodeOn]bool{}
 		names, unknown := map[viewer]media.Person{}, map[viewer]int{}
 		for _, play := range v.plays {
 			known := v.managed.Episodes[play.Episode]
@@ -261,18 +292,21 @@ var fields = map[string]field{
 			}
 			by := viewer{play.By.ID, v.countedOn(play)}
 			if watched[by] == nil {
-				watched[by] = map[media.EpisodeKey]bool{}
+				watched[by], files[by] = map[media.EpisodeKey]bool{}, map[episodeOn]bool{}
 				names[by] = play.By
 			}
 			if known {
 				watched[by][play.Episode] = true
+				if !play.Replaced {
+					files[by][episodeOn{play.EpisodeID, play.Episode}] = true
+				}
 			} else {
 				unknown[by]++
 			}
 		}
 		var list []entry
 		for by, episodes := range watched {
-			if len(episodes)+unknown[by] >= len(v.managed.Episodes) && (v.guessing || v.numberedAlike(by.on)) {
+			if len(episodes)+unknown[by] >= len(v.managed.Episodes) && (v.guessing || (v.numberedAlike(by.on) && v.everyFile(by.on, files[by]))) {
 				list = addPerson(list, names[by])
 			}
 		}

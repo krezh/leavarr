@@ -16,6 +16,7 @@ import (
 const (
 	plexCollections = "18"
 	plexSeasons     = "3"
+	plexEpisodes    = "4"
 	// plexDetails is of how many items the details are loaded at once.
 	plexDetails = 100
 )
@@ -23,6 +24,7 @@ const (
 type plexItem struct {
 	RatingKey             text   `json:"ratingKey"`
 	ParentRatingKey       text   `json:"parentRatingKey"`
+	GrandparentRatingKey  text   `json:"grandparentRatingKey"`
 	Section               text   `json:"librarySectionID"`
 	Index                 *int   `json:"index"`
 	ParentIndex           *int   `json:"parentIndex"`
@@ -141,6 +143,22 @@ func (c *client) plexSection(ctx context.Context, name, key, library string, kin
 		if err != nil {
 			return err
 		}
+		err = c.plexItems(ctx, path+"/all", url.Values{"type": {plexEpisodes}}, func(m plexItem) {
+			var sizes []int64
+			for _, version := range m.Media {
+				for _, file := range version.Part {
+					sizes = append(sizes, file.Size)
+				}
+			}
+			item := items[string(m.GrandparentRatingKey)]
+			if item == nil {
+				item = p.orphan(name, string(m.GrandparentRatingKey))
+			}
+			addEpisode(item, string(m.RatingKey), []media.EpisodeKey{{Season: numberOf(m.ParentIndex), Episode: numberOf(m.Index)}}, sizes)
+		})
+		if err != nil {
+			return err
+		}
 		if err := c.plexFolders(ctx, items); err != nil {
 			return err
 		}
@@ -227,6 +245,23 @@ func addSeason(item *media.LibraryItem, number int, season media.LibrarySeason) 
 		item.Seasons = map[int]media.LibrarySeason{}
 	}
 	item.Seasons[number] = season
+}
+
+func addEpisode(item *media.LibraryItem, id string, numbers []media.EpisodeKey, sizes []int64) {
+	if item.Episodes == nil {
+		item.Episodes, item.EpisodeSizes = map[string][]media.EpisodeKey{}, map[string][]int64{}
+	}
+	item.Episodes[id], item.EpisodeSizes[id] = numbers, sizes
+}
+
+// orphan returns what stands for a series that wasn't listed. It can have been
+// added in the meantime.
+func (p *part) orphan(server, id string) *media.LibraryItem {
+	if id == "" {
+		return &media.LibraryItem{}
+	}
+	p.orphans = append(p.orphans, media.LibraryItem{Server: server, ID: id, Kind: media.Series})
+	return &p.orphans[len(p.orphans)-1]
 }
 
 // plexItems calls each for every item in a list.

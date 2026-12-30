@@ -41,6 +41,20 @@ type jellyfinItem struct {
 	}
 }
 
+// numbers returns the episodes in a file.
+func (i *jellyfinItem) numbers() []media.EpisodeKey {
+	first := numberOf(i.IndexNumber)
+	last := first
+	if i.IndexNumberEnd != nil {
+		last = max(first, *i.IndexNumberEnd)
+	}
+	var episodes []media.EpisodeKey
+	for episode := first; episode <= last; episode++ {
+		episodes = append(episodes, media.EpisodeKey{Season: numberOf(i.ParentIndexNumber), Episode: episode})
+	}
+	return episodes
+}
+
 func jellyfinClient(connection config.Connection) (*client, error) {
 	return newClient(connection, "Authorization", `MediaBrowser Token="%s"`)
 }
@@ -72,6 +86,26 @@ func loadJellyfin(ctx context.Context, name string, connection config.Connection
 		if index, ok := items[plainID(i.SeriesID)]; ok && i.IndexNumber != nil {
 			addSeason(&p.library[index], *i.IndexNumber, media.LibrarySeason{ID: plainID(i.ID), Poster: i.ImageTags["Primary"]})
 		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = c.jellyfinItems(ctx, url.Values{"includeItemTypes": {"Episode"}, "fields": {"MediaSources"}}, func(i jellyfinItem) {
+		// Virtual ones have no file.
+		if i.LocationType == "Virtual" {
+			return
+		}
+		var sizes []int64
+		for _, source := range i.MediaSources {
+			sizes = append(sizes, source.Size)
+		}
+		var item *media.LibraryItem
+		if index, ok := items[plainID(i.SeriesID)]; ok {
+			item = &p.library[index]
+		} else {
+			item = p.orphan(name, plainID(i.SeriesID))
+		}
+		addEpisode(item, plainID(i.ID), i.numbers(), sizes)
 	})
 	if err != nil {
 		return nil, err

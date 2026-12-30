@@ -1,13 +1,13 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +23,8 @@ import (
 type part struct {
 	version string
 	library []media.LibraryItem
+	// orphans has the episodes of series that weren't listed, as if by those.
+	orphans []media.LibraryItem
 	// libraries has the names of the libraries with movies or series.
 	libraries []string
 	managed   []media.ManagedItem
@@ -126,7 +128,9 @@ type Loader struct {
 	state State
 	// loaded is the snapshot without links made by hand, protections and
 	// countdowns.
-	loaded  *media.Snapshot
+	loaded *media.Snapshot
+	// former is from before Leavarr started, if the connections have changed.
+	former  *media.Snapshot
 	posters map[string]media.LibraryItem
 
 	// afterLoad is called after every load, with whether all of it worked.
@@ -203,7 +207,7 @@ type savedLoad struct {
 	Snapshot *media.Snapshot
 }
 
-const savedVersion = 5
+const savedVersion = 6
 
 // key identifies the connections that a stored load belongs to.
 func (l *Loader) key() string {
@@ -221,12 +225,19 @@ func (l *Loader) Restore(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read the last load: %w", err)
 	}
-	if key != l.key() {
+	if !strings.HasPrefix(key, strconv.Itoa(savedVersion)+" ") {
 		return nil
 	}
 	var saved savedLoad
 	if err := json.Unmarshal(data, &saved); err != nil {
 		return fmt.Errorf("read the last load: %w", err)
+	}
+	if key != l.key() {
+		// What titles were before still counts with other connections.
+		l.mu.Lock()
+		l.former = saved.Snapshot
+		l.mu.Unlock()
+		return nil
 	}
 	state := saved.State
 	state.Snapshot, state.restored = saved.Snapshot, true
@@ -530,16 +541,16 @@ func (l *Loader) fetch(ctx context.Context, parts []*part) map[int]error {
 func (l *Loader) use(ctx context.Context, parts []*part, failed map[int]error, state State) error {
 	sources, warnings := combine(l.connections, parts)
 	l.mu.Lock()
-	before := l.loaded
+	sources.Before = cmp.Or(l.loaded, l.former)
 	l.mu.Unlock()
-	sources.Former = before.ItemIDs()
-	snapshot, conflicts := media.BuildWithConflicts(sources)
+	sources.Partial = len(failed) > 0
+	snapshot, corrections := media.BuildWithConflicts(sources)
 	statuses := make([]Status, len(l.connections))
 	for i, connection := range l.connections {
 		name := connection.FullName()
-		if ids := conflicts[name]; len(ids) > 0 {
-			if err := l.rememberConflicts(ctx, name+" "+connection.URL, ids); err != nil {
-				return fmt.Errorf("store conflicting episode numbers for %s: %w", name, err)
+		if list := corrections[name]; len(list) > 0 {
+			if err := l.remember(ctx, name+" "+connection.URL, list); err != nil {
+				return fmt.Errorf("store what changed about the views from %s: %w", name, err)
 			}
 		}
 		statuses[i] = Status{Name: name, Label: media.ServiceName(name)}
@@ -556,7 +567,6 @@ func (l *Loader) use(ctx context.Context, parts []*part, failed map[int]error, s
 	state.Snapshot, state.UnplacedPlays = snapshot, snapshot.UnplacedPlays
 	if len(failed) == 0 {
 		l.addEpisodes(ctx, snapshot)
-		l.addNumbers(ctx, snapshot)
 		if err := l.save(ctx, state); err != nil {
 			slog.Warn("can't store the loaded data", "error", err)
 		}
@@ -585,57 +595,6 @@ func (l *Loader) addEpisodes(ctx context.Context, snapshot *media.Snapshot) {
 			}
 		}
 	}
-}
-
-// addNumbers asks the media servers how they number the episodes of the series
-// for which that matters to a rule. If that fails, it isn't known.
-func (l *Loader) addNumbers(ctx context.Context, snapshot *media.Snapshot) {
-	for _, title := range snapshot.Titles {
-		var servers []string
-		for i := range l.rules {
-			servers = append(servers, l.rules[i].NeedsEpisodes(title)...)
-		}
-		for i := range title.Library {
-			item := &title.Library[i]
-			if !slices.Contains(servers, item.Server) {
-				continue
-			}
-			c, kind, err := clientOf(l.connections, item.Server)
-			if err == nil {
-				item.Episodes, err = c.episodeNumbers(ctx, kind, item.ID)
-			}
-			if err != nil {
-				item.Episodes = nil
-				slog.Warn("can't see how the episodes of a series are numbered", "title", title.Name, "connection", item.Server, "error", err)
-			}
-		}
-	}
-}
-
-// episodeNumbers returns the episodes of a series on a media server.
-func (c *client) episodeNumbers(ctx context.Context, kind, id string) (map[media.EpisodeKey]bool, error) {
-	episodes := map[media.EpisodeKey]bool{}
-	if kind == "plex" {
-		err := c.plexItems(ctx, plexPath(id)+"/allLeaves", url.Values{}, func(m plexItem) {
-			episodes[media.EpisodeKey{Season: numberOf(m.ParentIndex), Episode: numberOf(m.Index)}] = true
-		})
-		return episodes, err
-	}
-	err := c.jellyfinItems(ctx, url.Values{"parentId": {id}, "includeItemTypes": {"Episode"}}, func(i jellyfinItem) {
-		// Those have no file.
-		if i.LocationType == "Virtual" {
-			return
-		}
-		first := numberOf(i.IndexNumber)
-		last := first
-		if i.IndexNumberEnd != nil {
-			last = max(first, *i.IndexNumberEnd)
-		}
-		for episode := first; episode <= last; episode++ {
-			episodes[media.EpisodeKey{Season: numberOf(i.ParentIndexNumber), Episode: episode}] = true
-		}
-	})
-	return episodes, err
 }
 
 func (p *part) summary() string {
@@ -688,6 +647,7 @@ func combine(connections []config.NamedConnection, parts []*part) (media.Sources
 			continue
 		}
 		src.Library = append(src.Library, p.library...)
+		src.Orphans = append(src.Orphans, p.orphans...)
 		src.Libraries[connections[i].FullName()] = p.libraries
 		src.Managed = append(src.Managed, p.managed...)
 		src.Requests = append(src.Requests, p.requests...)

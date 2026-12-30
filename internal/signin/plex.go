@@ -30,6 +30,10 @@ const (
 	signOutTimeout = 10 * time.Second
 )
 
+// errNotOwner means that someone surely owns none of the servers, but that it
+// isn't known what they can open.
+var errNotOwner = errors.New("not the owner of a Plex server")
+
 // plexHeader returns the headers of an app with the ID. An ID can only go through
 // Plex's page once, so every browser has its own and renews its sign-in after that.
 func plexHeader(id string) http.Header {
@@ -162,6 +166,11 @@ func (s *Service) renewPlex(ctx context.Context, session store.Session) (store.U
 	if err == nil && user.Account != session.Account {
 		err = errDenied
 	}
+	if session.Admin && errors.Is(err, errNotOwner) {
+		// They have to sign in again to get what is left.
+		slog.Warn("can't see what someone who isn't the owner anymore can open", "account", session.Account, "error", err)
+		err = errDenied
+	}
 	if errors.Is(err, errDenied) {
 		s.signOutPlex(ctx, header)
 	}
@@ -194,7 +203,7 @@ func (s *Service) signOutPlex(ctx context.Context, header http.Header) {
 func (s *Service) plexUser(ctx context.Context, header http.Header, strict bool, known []string) (store.User, error) {
 	account, err := s.plexAccount(ctx, header)
 	if err != nil {
-		return store.User{}, err
+		return store.User{}, refused(err)
 	}
 	var resources []struct {
 		ID    string `json:"clientIdentifier"`
@@ -202,7 +211,7 @@ func (s *Service) plexUser(ctx context.Context, header http.Header, strict bool,
 		Token string `json:"accessToken"`
 	}
 	if err := s.call(ctx, http.MethodGet, s.plexTV+"/api/v2/resources", header, nil, &resources); err != nil {
-		return store.User{}, err
+		return store.User{}, refused(err)
 	}
 	access, owned := map[string][]string{}, map[string]bool{}
 	for _, resource := range resources {
@@ -210,7 +219,8 @@ func (s *Service) plexUser(ctx context.Context, header http.Header, strict bool,
 		owned[resource.ID] = owned[resource.ID] || resource.Owned
 	}
 	user := store.User{Account: fmt.Sprintf("plex:%d", account.ID), Name: cmp.Or(account.Title, account.Username, "Plex user")}
-	var allowed bool
+	// reached is false if a server couldn't say who it is, so its owner isn't known.
+	allowed, reached := false, true
 	var failed error
 	keep := func(server config.NamedConnection) {
 		for _, library := range known {
@@ -226,7 +236,7 @@ func (s *Service) plexUser(ctx context.Context, header http.Header, strict bool,
 			}
 		}
 		if err := s.call(ctx, http.MethodGet, strings.TrimRight(server.URL, "/")+"/identity", http.Header{}, nil, &identity); err != nil {
-			failed = err
+			failed, reached = err, false
 			keep(server)
 			continue
 		}
@@ -258,10 +268,21 @@ func (s *Service) plexUser(ctx context.Context, header http.Header, strict bool,
 			user.Libraries = append(user.Libraries, libraries...)
 		}
 	}
-	if !allowed {
-		return store.User{}, cmp.Or(failed, errDenied)
+	switch {
+	case allowed:
+		return user, nil
+	case failed != nil && reached && strict:
+		return store.User{}, fmt.Errorf("%w: %w", errNotOwner, failed)
 	}
-	return user, nil
+	return store.User{}, cmp.Or(failed, errDenied)
+}
+
+// refused returns errUnapproved if Plex doesn't accept the token of someone.
+func refused(err error) error {
+	if status, ok := errors.AsType[statusError](err); ok && (status.code == http.StatusUnauthorized || status.code == http.StatusForbidden) {
+		return fmt.Errorf("%w: %w", errUnapproved, err)
+	}
+	return err
 }
 
 // plexLibraries asks the server which libraries someone can open. That also

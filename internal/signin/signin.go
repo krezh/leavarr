@@ -214,6 +214,13 @@ func (s *Service) renew(w http.ResponseWriter, r *http.Request, token string) (s
 	if err != nil || !ok || !due(session) {
 		return session.User, ok, err
 	}
+	if now := time.Now(); session.RenewAt.Sub(now) > renewEvery {
+		// The grace period starts now, not at the time from before 0.1.1.
+		session.RenewAt = now
+		if err := s.store.RenewSession(ctx, hash(token), session.User, now, time.Time{}); err != nil {
+			return store.User{}, false, err
+		}
+	}
 	ask, after := s.renewPlex, &s.plexAfter
 	if ofJellyfin(session) {
 		ask, after = s.renewJellyfin, &s.jellyfinAfter

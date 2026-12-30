@@ -117,6 +117,8 @@ type world struct {
 	account   int
 	// renewStatus is how plex.tv answers when a sign-in is renewed.
 	renewStatus, renewals int
+	// accountStatus and resourcesStatus are its answers to a renewed token, or 0.
+	accountStatus, resourcesStatus int
 	// sectionsStatus is how the Plex server answers when asked for libraries.
 	sectionsStatus int
 	// policy is what Jellyfin says about the user.
@@ -221,9 +223,16 @@ func newWorld(t *testing.T) *world {
 			id := w.account
 			if token == serverKey {
 				id = w.keyAccount
+			} else if token == renewedToken && w.accountStatus != 0 {
+				rw.WriteHeader(w.accountStatus)
+				return
 			}
 			answer(rw, map[string]any{"id": id, "title": "Alex", "username": "alex"})
 		case "GET /plextv/api/v2/resources":
+			if token == renewedToken && w.resourcesStatus != 0 {
+				rw.WriteHeader(w.resourcesStatus)
+				return
+			}
 			_, _ = io.WriteString(rw, w.resources)
 		case "DELETE /plextv/api/v2/users/signout":
 			w.ended = append(w.ended, "plex "+token)
@@ -506,6 +515,12 @@ func TestPlexRenewal(t *testing.T) {
 		"no access anymore": func(w *world) { w.resources = "[]" },
 		"another account":   func(w *world) { w.account, w.keyAccount = 43, 43 },
 		"refused":           func(w *world) { w.renewStatus = http.StatusUnauthorized },
+		"account refused":   func(w *world) { w.accountStatus = http.StatusUnauthorized },
+		"servers refused":   func(w *world) { w.resourcesStatus = http.StatusForbidden },
+		"not the owner, and the libraries are unknown": func(w *world) {
+			w.resources, w.sectionsStatus = `[{"clientIdentifier":"my-server","accessToken":"hunter2-shared"}]`, http.StatusBadGateway
+		},
+		"key of someone else, and the libraries are unknown": func(w *world) { w.keyAccount, w.sectionsStatus = 7, http.StatusBadGateway },
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := start(t)
@@ -530,6 +545,17 @@ func TestPlexRenewal(t *testing.T) {
 		w.expect(nobody)
 		w.renewStatus, w.service.plexAfter = http.StatusOK, time.Time{}
 		w.expect("plex:42 Alex true true")
+	})
+	t.Run("Plex is down, and the session is from before 0.1.1", func(t *testing.T) {
+		w := start(t)
+		w.accountStatus = http.StatusBadGateway
+		w.store.renewAt(20 * 24 * time.Hour)
+		w.expect("plex:42 Alex true true")
+		for _, session := range w.store.sessions {
+			if since := time.Since(session.RenewAt); since < 0 || since > time.Minute {
+				t.Errorf("the grace period started %s ago", since)
+			}
+		}
 	})
 	t.Run("signed out", func(t *testing.T) {
 		w := start(t)

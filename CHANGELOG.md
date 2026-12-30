@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.1](https://github.com/krezh/leavarr/compare/0.1.0...0.1.1) (2026-12-30)
+
+
+### Features
+
+* **deps:** update dependency svelte (5.63.0 ➔ 5.64.0) ([#3](https://github.com/krezh/leavarr/issues/3)) ([69cb00d](https://github.com/krezh/leavarr/commit/69cb00d6319908a1e115c573bef8eaf9a0858a6b))
+
+
+### Bug Fixes
+
+* check every hour what people can open on Plex and Jellyfin ([6ee8e84](https://github.com/krezh/leavarr/commit/6ee8e84f5ee939cb15a994f4bcf69579ac2d1534))
+* end the links of posters in .jpg, so that CrowdSec doesn't see a crawler ([992b344](https://github.com/krezh/leavarr/commit/992b3440c96bc370a6dbbaea4a3e4bab39c0b944))
+* keep titles when Plex and Jellyfin don't agree about them ([513c4a1](https://github.com/krezh/leavarr/commit/513c4a16578cd55db2b442407acdd685d58b3ea0))
+
 ## 0.1.0 (2026-12-30)
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/krezh/leavarr/compare/0.1.1...0.1.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* sign people out when Plex doesn't accept them anymore ([7ca326c](https://github.com/krezh/leavarr/commit/7ca326ca845e1d879fcee35c2d10a6c3a96839a3))
+* start the grace period again when someone watches a title, and keep what could have been watched as another one ([f404f0a](https://github.com/krezh/leavarr/commit/f404f0a230c9520a3d5c6380d006e2356513e1cc))
+
 ## [0.1.1](https://github.com/krezh/leavarr/compare/0.1.0...0.1.1) (2026-12-30)
 
 

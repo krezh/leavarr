@@ -33,9 +33,14 @@ const (
 	attemptTime    = 15 * time.Minute
 	requestTimeout = 30 * time.Second
 	// renewPause is how long nobody is renewed after that failed.
-	renewPause  = time.Minute
-	maxResponse = 4 << 20
-	maxForm     = 4 << 10
+	renewPause = time.Minute
+	// renewEvery is how often a media server is asked what someone can still open.
+	renewEvery = time.Hour
+	// renewGrace is how long someone stays signed in while it can't be asked.
+	renewGrace   = 24 * time.Hour
+	renewTimeout = 10 * time.Second
+	maxResponse  = 4 << 20
+	maxForm      = 4 << 10
 )
 
 // errDenied means that the account is valid but may not use Leavarr.
@@ -75,8 +80,8 @@ type Service struct {
 	provider *oidc.Provider
 
 	renewing sync.Mutex
-	// renewAfter is when Plex can be asked again after it couldn't be reached.
-	renewAfter time.Time
+	// Those are when a service can be asked again after it couldn't be reached.
+	plexAfter, jellyfinAfter time.Time
 }
 
 // attempt is a sign-in that isn't finished.
@@ -176,13 +181,31 @@ func (s *Service) User(w http.ResponseWriter, r *http.Request) (store.User, bool
 }
 
 func due(session store.Session) bool {
-	return !session.RenewAt.IsZero() && !session.RenewAt.After(time.Now())
+	// Sessions from before 0.1.1 can have a time that is much later, and those of
+	// Jellyfin have none.
+	if session.RenewAt.IsZero() {
+		return ofJellyfin(session)
+	}
+	return !session.RenewAt.After(time.Now()) || time.Until(session.RenewAt) > renewEvery
 }
 
-// renew signs someone in again without them noticing. If Plex can't be reached,
-// they aren't signed in for now but the session stays, so it can work later.
+func ofJellyfin(session store.Session) bool {
+	return strings.HasPrefix(session.Account, jellyfinAccount)
+}
+
+// unrenewed returns who has a session that can't be renewed now. After a while
+// they aren't signed in, but the session stays, so it can work later.
+func unrenewed(session store.Session) (store.User, bool, error) {
+	if time.Since(session.RenewAt) > renewGrace {
+		return store.User{}, false, nil
+	}
+	return session.User, true, nil
+}
+
+// renew signs someone in again without them noticing, with what they can open
+// now.
 func (s *Service) renew(w http.ResponseWriter, r *http.Request, token string) (store.User, bool, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), requestTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), renewTimeout)
 	defer cancel()
 	s.renewing.Lock()
 	defer s.renewing.Unlock()
@@ -191,33 +214,47 @@ func (s *Service) renew(w http.ResponseWriter, r *http.Request, token string) (s
 	if err != nil || !ok || !due(session) {
 		return session.User, ok, err
 	}
-	if time.Now().Before(s.renewAfter) {
-		return store.User{}, false, nil
+	ask, after := s.renewPlex, &s.plexAfter
+	if ofJellyfin(session) {
+		ask, after = s.renewJellyfin, &s.jellyfinAfter
 	}
-	user, err := s.renewPlex(ctx, session)
+	if time.Now().Before(*after) {
+		return unrenewed(session)
+	}
+	user, err := ask(ctx, session)
 	switch {
 	case errors.Is(err, errDenied), errors.Is(err, errUnapproved):
-		slog.Info("signed out, because Plex didn't renew the sign-in", "account", session.Account, "reason", err)
+		slog.Info("signed out, because the media server didn't renew the sign-in", "account", session.Account, "reason", err)
 		s.setCookie(w, "session", "", time.Time{})
 		_, _, err := s.store.DeleteSession(ctx, hash(token))
 		return store.User{}, false, err
 	case err != nil:
 		slog.Warn("can't renew a sign-in", "account", session.Account, "error", err)
-		s.renewAfter = time.Now().Add(renewPause)
-		return store.User{}, false, nil
+		*after = time.Now().Add(renewPause)
+		return unrenewed(session)
 	}
 	renew, expires := s.renewTimes()
+	if ofJellyfin(session) {
+		// That didn't prove who they are, so it doesn't last longer.
+		expires = time.Time{}
+	}
 	if err := s.store.RenewSession(ctx, hash(token), user, renew, expires); err != nil {
 		return store.User{}, false, err
 	}
-	s.setCookie(w, "session", token, expires)
+	if !expires.IsZero() {
+		s.setCookie(w, "session", token, expires)
+	}
 	return user, true, nil
 }
 
 // renewTimes returns when a new session must be renewed and when it is too late
 // for that.
 func (s *Service) renewTimes() (renew, expires time.Time) {
-	renew = s.length.After(time.Now())
+	now := time.Now()
+	renew = now.Add(renewEvery)
+	if end := s.length.After(now); end.Before(renew) {
+		renew = end
+	}
 	return renew, s.length.After(renew)
 }
 
@@ -322,8 +359,11 @@ func (s *Service) open(w http.ResponseWriter, r *http.Request, session store.Ses
 		return err
 	}
 	token, expires := rand.Text(), s.length.After(time.Now())
-	if session.PlexID != "" {
+	switch {
+	case session.PlexID != "":
 		session.RenewAt, expires = s.renewTimes()
+	case ofJellyfin(session):
+		session.RenewAt, _ = s.renewTimes()
 	}
 	if err := s.store.SaveSession(r.Context(), hash(token), session, expires); err != nil {
 		return err

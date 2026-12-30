@@ -48,6 +48,13 @@ func TestSignIn(t *testing.T) {
 	}
 	user.Admin, user.Libraries = false, []string{}
 	check(s.RenewSession(ctx, []byte("a"), user, later, later))
+	check(s.RenewSession(ctx, []byte("a"), user, later, time.Time{}))
+	check(s.SaveSession(ctx, []byte("ends"), Session{User: user}, time.Now().Add(100*time.Millisecond)))
+	check(s.RenewSession(ctx, []byte("ends"), user, later, time.Time{}))
+	time.Sleep(200 * time.Millisecond)
+	if _, ok, err := s.Session(ctx, []byte("ends")); ok || err != nil {
+		t.Errorf("a renewed session lasts longer: %v", err)
+	}
 	check(s.RenewSession(ctx, []byte("nope"), user, later, later))
 	if _, ok, err := s.Session(ctx, []byte("nope")); ok || err != nil {
 		t.Errorf("renewing made a session: %v", err)

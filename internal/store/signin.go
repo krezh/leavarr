@@ -80,10 +80,11 @@ func (s *Store) SaveSession(ctx context.Context, hash []byte, session Session, e
 	})
 }
 
-// RenewSession updates a session, unless it ended in the meantime.
+// RenewSession updates a session, unless it ended in the meantime. If expires is
+// zero, it ends when it already would.
 func (s *Store) RenewSession(ctx context.Context, hash []byte, user User, renew, expires time.Time) error {
-	_, err := s.pool.Exec(ctx, "UPDATE sessions SET account = $2, name = $3, admin = $4, renew_at = $5, expires_at = $6, libraries = $7 WHERE hash = $1",
-		hash, user.Account, user.Name, user.Admin, orNull(renew), expires, append([]string{}, user.Libraries...))
+	_, err := s.pool.Exec(ctx, "UPDATE sessions SET account = $2, name = $3, admin = $4, renew_at = $5, expires_at = coalesce($6, expires_at), libraries = $7 WHERE hash = $1",
+		hash, user.Account, user.Name, user.Admin, orNull(renew), orNull(expires), append([]string{}, user.Libraries...))
 	return err
 }
 

@@ -71,11 +71,13 @@ func (m *memory) RenewSession(_ context.Context, hash []byte, user store.User, r
 }
 
 // expire makes every session due for renewal.
-func (m *memory) expire() {
+func (m *memory) expire() { m.renewAt(-time.Second) }
+
+func (m *memory) renewAt(after time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for hash, session := range m.sessions {
-		session.RenewAt = time.Now().Add(-time.Second)
+		session.RenewAt = time.Now().Add(after)
 		m.sessions[hash] = session
 	}
 }
@@ -119,6 +121,8 @@ type world struct {
 	sectionsStatus int
 	// policy is what Jellyfin says about the user.
 	policy map[string]any
+	// userStatus is the answer about the user later on, and asked counts those.
+	userStatus, asked int
 	// keyAccount is the account that the server's API key belongs to.
 	keyAccount int
 	// ended has the sessions that Leavarr ended at the services.
@@ -240,6 +244,17 @@ func newWorld(t *testing.T) *world {
 				return
 			}
 			answer(rw, map[string]any{"AccessToken": "jf", "User": map[string]any{"Id": "AAAA-1", "Name": "Sam", "Policy": w.policy}})
+		case "GET /jellyfin/Users/aaaa1":
+			w.asked++
+			if r.Header.Get("Authorization") != `MediaBrowser Token="`+serverKey+`"` {
+				rw.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			if w.userStatus != 0 {
+				rw.WriteHeader(w.userStatus)
+				return
+			}
+			answer(rw, map[string]any{"Id": "AAAA-1", "Name": "Sam", "Policy": w.policy})
 		case "POST /jellyfin/Sessions/Logout":
 			if strings.HasSuffix(r.Header.Get("Authorization"), `, Token="jf"`) {
 				w.ended = append(w.ended, "jellyfin")
@@ -263,7 +278,7 @@ func newWorld(t *testing.T) *world {
 	}, []config.NamedConnection{
 		{Kind: "plex", Connection: config.Connection{Name: "main", URL: media.URL + "/plex", APIKey: config.SecretRef{Env: "PLEX_KEY"}}},
 		{Kind: "plex", Connection: config.Connection{Name: "other", URL: media.URL + "/other"}},
-		{Kind: "jellyfin", Connection: config.Connection{Name: "main", URL: media.URL + "/jellyfin/"}},
+		{Kind: "jellyfin", Connection: config.Connection{Name: "main", URL: media.URL + "/jellyfin/", APIKey: config.SecretRef{Env: "PLEX_KEY"}}},
 	}, w.store)
 	w.service.plexTV = media.URL + "/plextv"
 	w.service.Register(mux)
@@ -467,6 +482,21 @@ func TestPlexRenewal(t *testing.T) {
 			t.Errorf("%d renewals, %d IDs, ended %q", w.renewals, len(w.plexIDs), w.ended)
 		}
 	})
+	t.Run("every hour", func(t *testing.T) {
+		w := start(t)
+		w.expect("plex:42 Alex true true")
+		for _, session := range w.store.sessions {
+			if left := time.Until(session.RenewAt); left > time.Hour || left < 59*time.Minute {
+				t.Errorf("renewed again after %s", left)
+			}
+		}
+		// An older version set it once per session.
+		w.store.renewAt(20 * 24 * time.Hour)
+		w.expect("plex:42 Alex true true")
+		if w.renewals != 2 {
+			t.Errorf("%d renewals", w.renewals)
+		}
+	})
 	t.Run("not the owner anymore", func(t *testing.T) {
 		w := start(t)
 		w.resources = `[{"clientIdentifier":"my-server","accessToken":"hunter2-shared"}]`
@@ -489,12 +519,16 @@ func TestPlexRenewal(t *testing.T) {
 	t.Run("Plex is down", func(t *testing.T) {
 		w := start(t)
 		w.renewStatus = http.StatusBadGateway
-		w.expect(nobody)
-		w.expect(nobody)
+		w.expect("plex:42 Alex true true")
+		w.expect("plex:42 Alex true true")
 		if w.renewals != 1 {
 			t.Errorf("asked Plex %d times in a row", w.renewals)
 		}
-		w.renewStatus, w.service.renewAfter = http.StatusOK, time.Time{}
+		w.store.renewAt(-25 * time.Hour)
+		w.expect(nobody)
+		w.service.plexAfter = time.Time{}
+		w.expect(nobody)
+		w.renewStatus, w.service.plexAfter = http.StatusOK, time.Time{}
 		w.expect("plex:42 Alex true true")
 	})
 	t.Run("signed out", func(t *testing.T) {
@@ -531,11 +565,11 @@ func TestPlexLibraries(t *testing.T) {
 	}
 	w.store.expire()
 	w.sectionsStatus = http.StatusBadGateway
-	w.expect(nobody)
+	w.expect("plex:42 Alex false true")
 	if got := w.libraries(); got != both {
 		t.Errorf("while the server is down: %q", got)
 	}
-	w.sectionsStatus, w.service.renewAfter = http.StatusOK, time.Time{}
+	w.sectionsStatus, w.service.plexAfter = http.StatusOK, time.Time{}
 	w.expect("plex:42 Alex false true")
 
 	// Anyone can register a device with the ID of the server.
@@ -566,6 +600,90 @@ func TestJellyfinLibraries(t *testing.T) {
 		if got := w.libraries(); got != want {
 			t.Errorf("libraries = %q, want %q", got, want)
 		}
+	}
+}
+
+func TestJellyfinRenewal(t *testing.T) {
+	const sam = "jellyfin:aaaa1 Sam false true"
+	start := func(t *testing.T) *world {
+		t.Helper()
+		w := newWorld(t)
+		w.policy = map[string]any{"EnabledFolders": []string{"AA-BB", "CC-DD"}}
+		response, err := w.browser.Post(w.url+"/api/sign-in/jellyfin", "application/json", strings.NewReader(`{"server":"jellyfin/main","username":"sam","password":"`+secretToken+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		w.expect(sam)
+		if w.asked != 0 {
+			t.Error("a new session was checked again")
+		}
+		w.store.expire()
+		return w
+	}
+
+	t.Run("less access", func(t *testing.T) {
+		w := start(t)
+		w.policy = map[string]any{"EnabledFolders": []string{"CC-DD"}}
+		w.expect(sam)
+		w.expect(sam)
+		if got := w.libraries(); got != "jellyfin/main/ccdd" || w.asked != 1 {
+			t.Errorf("libraries = %q, asked %d times", got, w.asked)
+		}
+	})
+	t.Run("no libraries, then some", func(t *testing.T) {
+		w := start(t)
+		w.policy = nil
+		w.expect(sam)
+		if got := w.libraries(); got != "" {
+			t.Errorf("libraries = %q", got)
+		}
+		w.store.expire()
+		w.policy = map[string]any{"EnableAllFolders": true}
+		w.expect(sam)
+		if got := w.libraries(); got != "jellyfin/main/*" {
+			t.Errorf("libraries = %q", got)
+		}
+	})
+	t.Run("from an older version", func(t *testing.T) {
+		w := start(t)
+		for hash, session := range w.store.sessions {
+			session.RenewAt = time.Time{}
+			w.store.sessions[hash] = session
+		}
+		w.expect(sam)
+		if w.asked != 1 {
+			t.Errorf("asked %d times", w.asked)
+		}
+	})
+	for name, change := range map[string]func(w *world){
+		"disabled":                func(w *world) { w.policy["IsDisabled"] = true },
+		"deleted":                 func(w *world) { w.userStatus = http.StatusNotFound },
+		"server not used anymore": func(w *world) { w.service.jellyfin = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := start(t)
+			change(w)
+			w.expect(nobody)
+			if len(w.store.sessions) != 0 {
+				t.Error("the session is still there")
+			}
+		})
+	}
+	for name, status := range map[string]int{"down": http.StatusBadGateway, "wrong key": http.StatusUnauthorized} {
+		t.Run(name, func(t *testing.T) {
+			w := start(t)
+			w.userStatus = status
+			w.expect(sam)
+			w.expect(sam)
+			if w.asked != 1 {
+				t.Errorf("asked %d times in a row", w.asked)
+			}
+			w.store.renewAt(-25 * time.Hour)
+			w.expect(nobody)
+			w.userStatus, w.service.jellyfinAfter = 0, time.Time{}
+			w.expect(sam)
+		})
 	}
 }
 

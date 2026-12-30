@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -100,13 +101,7 @@ func (s *Service) checkJellyfin(ctx context.Context, connection config.NamedConn
 	header := http.Header{"Authorization": {fmt.Sprintf(`MediaBrowser Client="Leavarr", Device="Leavarr", DeviceId="%s", Version="1"`, id)}}
 	var result struct {
 		AccessToken string
-		User        struct {
-			ID, Name string
-			Policy   struct {
-				EnableAllFolders                    bool
-				EnabledFolders, BlockedMediaFolders []string
-			}
-		}
+		User        jellyfinUser
 	}
 	err = s.call(ctx, http.MethodPost, base+"/Users/AuthenticateByName", header, map[string]string{"Username": username, "Pw": password}, &result)
 	if status, ok := errors.AsType[statusError](err); ok && (status.code == http.StatusUnauthorized || status.code == http.StatusForbidden) {
@@ -125,19 +120,68 @@ func (s *Service) checkJellyfin(ctx context.Context, connection config.NamedConn
 	if err := s.call(logout, http.MethodPost, base+"/Sessions/Logout", header, nil, nil); err != nil {
 		slog.Warn("can't end the Jellyfin session that was used to sign in", "error", err)
 	}
-	user := store.User{Account: "jellyfin:" + plainID(result.User.ID), Name: cmp.Or(result.User.Name, username)}
-	policy := result.User.Policy
-	switch {
-	case policy.EnableAllFolders && len(policy.BlockedMediaFolders) == 0:
-		user.Libraries = []string{connection.FullName() + "/*"}
-	default:
-		for _, id := range policy.EnabledFolders {
-			if !slices.ContainsFunc(policy.BlockedMediaFolders, func(blocked string) bool { return plainID(blocked) == plainID(id) }) {
-				user.Libraries = append(user.Libraries, connection.FullName()+"/"+plainID(id))
-			}
+	return store.User{
+		Account: jellyfinAccount + plainID(result.User.ID), Name: cmp.Or(result.User.Name, username),
+		Libraries: result.User.libraries(connection),
+	}, nil
+}
+
+// jellyfinAccount is what the accounts of Jellyfin start with.
+const jellyfinAccount = "jellyfin:"
+
+type jellyfinUser struct {
+	ID, Name string
+	Policy   struct {
+		IsDisabled, EnableAllFolders        bool
+		EnabledFolders, BlockedMediaFolders []string
+	}
+}
+
+// libraries returns what the user can open on a server.
+func (u jellyfinUser) libraries(connection config.NamedConnection) []string {
+	if u.Policy.EnableAllFolders && len(u.Policy.BlockedMediaFolders) == 0 {
+		return []string{connection.FullName() + "/*"}
+	}
+	var list []string
+	for _, id := range u.Policy.EnabledFolders {
+		if !slices.ContainsFunc(u.Policy.BlockedMediaFolders, func(blocked string) bool { return plainID(blocked) == plainID(id) }) {
+			list = append(list, connection.FullName()+"/"+plainID(id))
 		}
 	}
-	return user, nil
+	return list
+}
+
+// renewJellyfin asks the server what someone can open now, with the key of
+// Leavarr because it doesn't keep theirs.
+func (s *Service) renewJellyfin(ctx context.Context, session store.Session) (store.User, error) {
+	id := strings.TrimPrefix(session.Account, jellyfinAccount)
+	for _, server := range s.jellyfin {
+		on := func(library string) bool { return strings.HasPrefix(library, server.FullName()+"/") }
+		if len(session.Libraries) > 0 && !slices.ContainsFunc(session.Libraries, on) {
+			continue
+		}
+		key, err := server.APIKey.Read()
+		if err != nil {
+			return store.User{}, err
+		}
+		header := http.Header{"Authorization": {fmt.Sprintf(`MediaBrowser Token="%s"`, key)}}
+		var found jellyfinUser
+		err = s.call(ctx, http.MethodGet, strings.TrimRight(server.URL, "/")+"/Users/"+url.PathEscape(id), header, nil, &found)
+		if status, ok := errors.AsType[statusError](err); ok && status.code == http.StatusNotFound {
+			continue
+		}
+		if err != nil {
+			return store.User{}, err
+		}
+		if plainID(found.ID) != id {
+			return store.User{}, errors.New("jellyfin: unexpected response, check the url")
+		}
+		if found.Policy.IsDisabled {
+			return store.User{}, errDenied
+		}
+		return store.User{Account: session.Account, Name: cmp.Or(found.Name, session.Name), Libraries: found.libraries(server)}, nil
+	}
+	return store.User{}, errDenied
 }
 
 func plainID(id string) string { return strings.ToLower(strings.ReplaceAll(id, "-", "")) }

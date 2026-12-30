@@ -24,8 +24,9 @@
 <span class={["poster", { big }]} style:--h={hue}>
   <span class="name" aria-hidden="true">{title.name}</span>
   {#if title.poster && title.poster !== broken}
+    <!-- Without .jpg, CrowdSec sees many posters at once as a crawler. -->
     <img
-      src="/api/posters/{title.poster}"
+      src="/api/posters/{title.poster}.jpg"
       alt=""
       loading="lazy"
       decoding="async"

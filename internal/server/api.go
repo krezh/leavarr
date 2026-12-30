@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/krezh/leavarr/internal/config"
@@ -353,18 +354,19 @@ func (s *server) try(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) poster(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSuffix(r.PathValue("id"), ".jpg")
 	if user := (&viewer{User: currentUser(r)}); !user.Admin {
 		snapshot := s.reliable()
 		if snapshot == nil || !slices.ContainsFunc(snapshot.Titles, func(t *media.Title) bool {
 			return slices.ContainsFunc(t.Library, func(item media.LibraryItem) bool {
-				return item.Poster != "" && user.canOpen(item) && services.ItemPosterID(item) == r.PathValue("id")
+				return item.Poster != "" && user.canOpen(item) && services.ItemPosterID(item) == id
 			})
 		}) {
 			http.NotFound(w, r)
 			return
 		}
 	}
-	image, err := s.Poster(r.Context(), r.PathValue("id"))
+	image, err := s.Poster(r.Context(), id)
 	switch {
 	case errors.Is(err, services.ErrNoPoster):
 		http.NotFound(w, r)

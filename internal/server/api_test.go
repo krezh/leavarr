@@ -172,8 +172,10 @@ func TestAPI(t *testing.T) {
 	}
 	state = ok
 
-	if rec := send("GET", "/api/posters/good", "", "same-origin"); rec.Body.String() != "image" || rec.Header().Get("Content-Type") != "image/png" {
-		t.Errorf("poster = %+v", rec)
+	for _, path := range []string{"/api/posters/good.jpg", "/api/posters/good"} {
+		if rec := send("GET", path, "", "same-origin"); rec.Body.String() != "image" || rec.Header().Get("Content-Type") != "image/png" {
+			t.Errorf("%s = %+v", path, rec)
+		}
 	}
 	if rec := send("GET", "/api/posters/broken", "", "same-origin"); rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "hunter2") {
 		t.Errorf("broken poster = %+v", rec)

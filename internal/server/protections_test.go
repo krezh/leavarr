@@ -152,7 +152,7 @@ func TestProtections(t *testing.T) {
 			if title.Poster != services.ItemPosterID(sees) {
 				t.Errorf("%s gets the poster of the wrong copy", tt.user.Name)
 			}
-			if rec := send("GET", "/api/posters/"+services.ItemPosterID(hidden), ""); rec.Code != code {
+			if rec := send("GET", "/api/posters/"+services.ItemPosterID(hidden)+".jpg", ""); rec.Code != code {
 				t.Errorf("%s asks for the poster of another library: %d", tt.user.Name, rec.Code)
 			}
 			if v := title.Votes; v == nil || v.Count != 2 || v.Mine != (tt.user.Name == "Alex") || (len(v.By) == 2) != tt.user.Admin {
@@ -180,7 +180,7 @@ func TestProtections(t *testing.T) {
 			if rec.Code != want || (!tt.user.Admin && (strings.Contains(rec.Body.String(), "Secret Sam") || strings.Contains(rec.Body.String(), "trace"))) {
 				t.Errorf("%s asks for %s: %d %s", tt.user.Name, title.Key, rec.Code, rec.Body)
 			}
-			if rec := send("GET", "/api/posters/"+services.ItemPosterID(title.Library[len(title.Library)-1]), ""); rec.Code != want {
+			if rec := send("GET", "/api/posters/"+services.ItemPosterID(title.Library[len(title.Library)-1])+".jpg", ""); rec.Code != want {
 				t.Errorf("%s asks for the poster of %s: %d", tt.user.Name, title.Key, rec.Code)
 			}
 		}

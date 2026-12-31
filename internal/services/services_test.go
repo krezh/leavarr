@@ -629,7 +629,7 @@ func TestFirstFetchContinues(t *testing.T) {
 	views := 0
 	run := func(fetch fetchPlays) (map[string]media.Play, error) {
 		asked = nil
-		return updatePlays(ctx, env{cache, func(n int) { views = n }}, "source", func(from position, page func(map[string]media.Play, string) error) error {
+		return updatePlays(ctx, env{Cache: cache, progress: func(n int) { views = n }}, "source", func(from position, page func(map[string]media.Play, string) error) error {
 			asked = append(asked, from)
 			return fetch(from, page)
 		})
@@ -850,7 +850,7 @@ func TestRefreshEpisodeID(t *testing.T) {
 		fresh.Episode.Episode = 2
 		fresh.At = now
 		previous.EpisodeID = ""
-		plays, err := updatePlays(t.Context(), env{cache, func(int) {}}, "source", func(_ position, page func(map[string]media.Play, string) error) error {
+		plays, err := updatePlays(t.Context(), env{Cache: cache, progress: func(int) {}}, "source", func(_ position, page func(map[string]media.Play, string) error) error {
 			return page(map[string]media.Play{"old": previous, "new": fresh}, "")
 		})
 		if err != nil {
@@ -917,7 +917,7 @@ func TestIncompleteRenumberedHistory(t *testing.T) {
 			case "parent changed":
 				first.ItemID, first.EpisodeID = "30", ""
 			}
-			plays, err := updatePlays(t.Context(), env{cache, func(int) {}}, "source", func(_ position, page func(map[string]media.Play, string) error) error {
+			plays, err := updatePlays(t.Context(), env{Cache: cache, progress: func(int) {}}, "source", func(_ position, page func(map[string]media.Play, string) error) error {
 				return page(map[string]media.Play{"first": first, "second": second}, "")
 			})
 			if err != nil {

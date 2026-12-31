@@ -64,7 +64,9 @@ func (i *arrInfo) warnings() []string {
 	return []string{i.unknown.Error() + ", so titles stay if it matters whether they are still seeding"}
 }
 
-func (c *client) arrInfo(ctx context.Context) (*arrInfo, error) {
+// arrInfo loads what the titles refer to. What they were downloaded with only
+// matters with a torrent client, and the managers need long to list it.
+func (c *client) arrInfo(ctx context.Context, torrents bool) (*arrInfo, error) {
 	info := &arrInfo{tags: map[int]string{}, profiles: map[int]string{}, downloads: map[int][]string{}}
 	var status struct {
 		Version string `json:"version"`
@@ -92,6 +94,9 @@ func (c *client) arrInfo(ctx context.Context) (*arrInfo, error) {
 	}
 	for _, profile := range profiles {
 		info.profiles[profile.ID] = profile.Name
+	}
+	if !torrents {
+		return info, nil
 	}
 	list, err := c.allImports(ctx, "")
 	if errors.Is(err, errHistory) {
@@ -224,12 +229,12 @@ func (a *arrCommon) item(name string, kind media.Kind, info *arrInfo) media.Mana
 	return item
 }
 
-func loadRadarr(ctx context.Context, name string, connection config.Connection, _ env) (*part, error) {
+func loadRadarr(ctx context.Context, name string, connection config.Connection, env env) (*part, error) {
 	c, err := newClient(connection, "X-Api-Key", "%s")
 	if err != nil {
 		return nil, err
 	}
-	info, err := c.arrInfo(ctx)
+	info, err := c.arrInfo(ctx, env.torrents)
 	if err != nil {
 		return nil, err
 	}
@@ -273,12 +278,12 @@ func loadRadarr(ctx context.Context, name string, connection config.Connection, 
 	return p, nil
 }
 
-func loadSonarr(ctx context.Context, name string, connection config.Connection, _ env) (*part, error) {
+func loadSonarr(ctx context.Context, name string, connection config.Connection, env env) (*part, error) {
 	c, err := newClient(connection, "X-Api-Key", "%s")
 	if err != nil {
 		return nil, err
 	}
-	info, err := c.arrInfo(ctx)
+	info, err := c.arrInfo(ctx, env.torrents)
 	if err != nil {
 		return nil, err
 	}

@@ -509,6 +509,7 @@ func (l *Loader) fetch(ctx context.Context, parts []*part) map[int]error {
 	}
 	l.mu.Unlock()
 
+	torrents := slices.ContainsFunc(l.connections, func(c config.NamedConnection) bool { return c.Kind == "qbittorrent" })
 	errs := make([]error, len(l.connections))
 	var group sync.WaitGroup
 	for i, connection := range l.connections {
@@ -519,7 +520,7 @@ func (l *Loader) fetch(ctx context.Context, parts []*part) map[int]error {
 			name := connection.FullName()
 			parts[i], errs[i] = loaders[connection.Kind](ctx, name, connection.Connection, env{l.cache, func(views int) {
 				l.report(i, func(p *Progress) { p.Views = views })
-			}})
+			}, torrents})
 			l.report(i, func(p *Progress) { p.Done = true })
 			if errs[i] != nil {
 				parts[i] = nil

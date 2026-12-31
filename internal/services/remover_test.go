@@ -8,9 +8,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -471,6 +473,53 @@ func TestSizeIfKnown(t *testing.T) {
 	}
 }
 
+// Without a torrent client, the managers don't have to list their history, and
+// everything else is the same.
+func TestHistoryOnlyForTorrents(t *testing.T) {
+	load := func(client bool) (titles []*media.Title, history int64) {
+		var requests atomic.Int64
+		handler := fake.Handler()
+		cfg, loader := newLoader(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/api/v3/history") {
+				requests.Add(1)
+			}
+			handler.ServeHTTP(w, r)
+		}), fake.Key, newMemory())
+		if !client {
+			loader = NewLoader(slices.DeleteFunc(cfg.Connections.All(), func(c config.NamedConnection) bool { return c.Kind == "qbittorrent" }), cfg.Rules, newMemory())
+		}
+		loader.Load(t.Context())
+		state := loader.State()
+		if failed := state.Failed(); len(failed) > 0 {
+			t.Fatalf("failed: %+v", failed)
+		}
+		return state.Snapshot.Titles, requests.Load()
+	}
+	with, asked := load(true)
+	without, unasked := load(false)
+	if asked == 0 || unasked != 0 {
+		t.Errorf("asked for the history %d times with a client and %d times without", asked, unasked)
+	}
+	if len(with) == 0 || len(with) != len(without) {
+		t.Fatalf("%d titles with a client, %d without", len(with), len(without))
+	}
+	for i, title := range with {
+		if len(without[i].Torrents) > 0 {
+			t.Errorf("%s has torrents without a client", title.Name)
+		}
+		for j := range title.Managed {
+			item, other := title.Managed[j], without[i].Managed[j]
+			if other.DownloadsUnknown || other.Downloads != nil {
+				t.Errorf("%s has downloads: %+v", title.Name, other)
+			}
+			item.Downloads = nil
+			if !reflect.DeepEqual(item, other) {
+				t.Errorf("%s = %+v, want %+v", title.Name, other, item)
+			}
+		}
+	}
+}
+
 // A history that ends too early could hide that a torrent is shared.
 func TestShortHistory(t *testing.T) {
 	const one, two, three = `{"id":1,"movieId":1,"downloadId":"a"}`, `{"id":2,"movieId":1,"downloadId":"b"}`, `{"id":3,"movieId":1,"downloadId":"c"}`
@@ -501,7 +550,7 @@ func TestShortHistory(t *testing.T) {
 			}
 		}))
 		c := &client{base: server.URL, http: newHTTP()}
-		info, err := c.arrInfo(t.Context())
+		info, err := c.arrInfo(t.Context(), true)
 		if err != nil {
 			t.Fatal(err)
 		}

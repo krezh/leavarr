@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/krezh/leavarr/compare/0.1.3...0.1.4) (2026-12-31)
+
+
+### Bug Fixes
+
+* don't run out of memory when many posters are shown ([187d711](https://github.com/krezh/leavarr/commit/187d7118dbc82bfdf47a9c5d0f1f1915fa1dad9d))
+
 ## [0.1.3](https://github.com/krezh/leavarr/compare/0.1.2...0.1.3) (2026-12-31)
 
 

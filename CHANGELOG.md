@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.3](https://github.com/krezh/leavarr/compare/0.1.2...0.1.3) (2026-12-31)
+
+
+### Features
+
+* name the tag of waiting titles after the rule ([2029e83](https://github.com/krezh/leavarr/commit/2029e8330118e1c2f3be0cd20ffed93ab7dee276))
+* tag titles in Sonarr and Radarr while they wait to leave ([928bdbf](https://github.com/krezh/leavarr/commit/928bdbf43278ae8cd94f5e747f96ea60bcdadbb5))
+
+
+### Bug Fixes
+
+* show the time left on posters that Plex doesn't store itself ([aa6920f](https://github.com/krezh/leavarr/commit/aa6920fce1437c104953b659e4b398b48f0e048a))
+
+
+### Miscellaneous Chores
+
+* add the icon as a PNG ([3d36708](https://github.com/krezh/leavarr/commit/3d367085e136de9323bb9d6a460678ca6ca56998))
+
 ## [0.1.2](https://github.com/krezh/leavarr/compare/0.1.1...0.1.2) (2026-12-30)
 
 

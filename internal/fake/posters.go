@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -24,6 +25,28 @@ type itemPoster struct {
 	version int
 	// images has every poster that Plex keeps, by source.
 	images map[string][]byte
+	// elsewhere is the source of a poster that Plex only has an address of.
+	elsewhere string
+}
+
+// MovePoster makes Plex redirect to the current poster of an item. It can still
+// convert it.
+func (s *Services) MovePoster(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.posters[name].elsewhere = s.posters[name].Source
+}
+
+// converted returns what Plex's converter makes of a poster that it has the
+// address of.
+func (s *Services) converted(query url.Values) []byte {
+	for name, poster := range s.posters {
+		id := strings.TrimPrefix(name, "plex ")
+		if poster.elsewhere != "" && query.Get("url") == fmt.Sprintf("/library/metadata/%s/thumb/%d", id, poster.version) && query.Get("width") == "2000" {
+			return poster.images[poster.elsewhere]
+		}
+	}
+	return nil
 }
 
 func (p *itemPoster) show(source string, data []byte) {
@@ -102,6 +125,9 @@ func (s *Services) getPoster(w http.ResponseWriter, name, path string) bool {
 		_ = json.NewEncoder(w).Encode(map[string]any{"MediaContainer": map[string]any{"Metadata": metadata}})
 	}
 	switch {
+	case poster.elsewhere != "" && poster.elsewhere == poster.Source && what == fmt.Sprint("thumb/", poster.version):
+		w.Header().Set("Location", "https://images.example/poster.jpg")
+		w.WriteHeader(http.StatusFound)
 	case name == "jellyfin" && what == "Images/Primary", name == "plex" && what == fmt.Sprint("thumb/", poster.version):
 		_, _ = w.Write(poster.Data)
 	case name == "plex" && what == "":

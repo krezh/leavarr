@@ -305,6 +305,22 @@ func TestIconFailures(t *testing.T) {
 	}
 }
 
+// Plex only has the address of some posters, and converts them if it is asked to.
+func TestIconOnPosterElsewhere(t *testing.T) {
+	b := newIconBench(t)
+	b.services.MovePoster(seen)
+	b.load()
+	if status, err := b.remover.Status(t.Context()); err != nil || len(status.Problems) != 0 {
+		t.Errorf("problems = %q, %v", status.Problems, err)
+	}
+	b.check(seen, true, blue)
+	b.remover.icon = nil
+	b.load()
+	if got := b.services.ShownPoster(seen); got.Source != agent || got.Locked || len(b.store.drawn) != 0 {
+		t.Errorf("Plex shows %q, locked %v, drawn = %+v", got.Source, got.Locked, b.store.drawn)
+	}
+}
+
 func TestRestorePosters(t *testing.T) {
 	b := newIconBench(t)
 	b.load()

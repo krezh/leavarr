@@ -23,6 +23,8 @@ const (
 	maxPosterSize = 5 << 20
 	// posterFetches is how many posters are fetched at once.
 	posterFetches = 4
+
+	plexConvert = "/photo/:/transcode"
 )
 
 // ErrNoPoster means that there is no poster with this ID.
@@ -101,6 +103,11 @@ func (l *Loader) Poster(ctx context.Context, id string) (store.Image, error) {
 	return image, nil
 }
 
+// convertQuery makes Plex convert an image to about this size, but not enlarge it.
+func convertQuery(path string, width, height int) url.Values {
+	return url.Values{"url": {path}, "width": {strconv.Itoa(width)}, "height": {strconv.Itoa(height)}, "minSize": {"1"}, "upscale": {"0"}}
+}
+
 func fetchPoster(ctx context.Context, connection config.NamedConnection, item media.LibraryItem) (store.Image, error) {
 	var c *client
 	var err error
@@ -108,8 +115,7 @@ func fetchPoster(ctx context.Context, connection config.NamedConnection, item me
 	var query url.Values
 	if connection.Kind == "plex" {
 		c, err = plexClient(connection.Connection)
-		path = "/photo/:/transcode"
-		query = url.Values{"url": {item.Poster}, "width": {strconv.Itoa(posterWidth)}, "height": {strconv.Itoa(posterHeight)}, "minSize": {"1"}, "upscale": {"0"}}
+		path, query = plexConvert, convertQuery(item.Poster, posterWidth, posterHeight)
 	} else {
 		c, err = jellyfinClient(connection.Connection)
 		path = "/Items/" + url.PathEscape(item.ID) + "/Images/Primary"

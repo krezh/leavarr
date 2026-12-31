@@ -32,8 +32,10 @@ type Services struct {
 	// torrents is what qBittorrent lists instead, if that was changed.
 	torrents string
 
-	files   map[string]bool
-	tags    []map[string]any
+	files map[string]bool
+	tags  []map[string]any
+	// tagged has the IDs of the tags that titles got, by manager and ID.
+	tagged  map[string][]int
 	added   []map[string]any
 	noticed bool
 	refused bool
@@ -66,7 +68,62 @@ type Services struct {
 
 // New returns stand-ins in which nothing was changed.
 func New() *Services {
-	return &Services{services: routes(), files: map[string]bool{}, deleted: map[string]bool{}, requested: map[int]time.Time{}, collected: map[string][]string{}, excluded: map[string][]map[string]any{}, posters: map[string]*itemPoster{}}
+	return &Services{services: routes(), files: map[string]bool{}, deleted: map[string]bool{}, requested: map[int]time.Time{}, collected: map[string][]string{}, excluded: map[string][]map[string]any{}, posters: map[string]*itemPoster{}, tagged: map[string][]int{}}
+}
+
+// Tag gives titles in a manager a tag, such as 50 for the first new one.
+func (s *Services) Tag(name string, tag int, ids ...int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		key := fmt.Sprint(name, " ", id)
+		s.tagged[key] = append(s.tagged[key], tag)
+	}
+}
+
+// Tagged returns the titles in a manager that got a tag.
+func (s *Services) Tagged(name string, tag int) []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := []int{}
+	for key, tags := range s.tagged {
+		if id, ok := strings.CutPrefix(key, name+" "); ok && slices.Contains(tags, tag) {
+			number, _ := strconv.Atoi(id)
+			ids = append(ids, number)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// editTags does what the editor of a manager does with tags.
+func (s *Services) editTags(name string, body map[string]any) {
+	ids, _ := body["movieIds"].([]any)
+	if name == "sonarr" {
+		ids, _ = body["seriesIds"].([]any)
+	}
+	tags, _ := body["tags"].([]any)
+	for _, id := range ids {
+		key := fmt.Sprint(name, " ", id)
+		for _, tag := range tags {
+			number := int(tag.(float64))
+			s.tagged[key] = slices.DeleteFunc(s.tagged[key], func(t int) bool { return t == number })
+			if body["applyTags"] == "add" {
+				s.tagged[key] = append(s.tagged[key], number)
+			}
+		}
+	}
+}
+
+// showTags adds the tags that a title got.
+func (s *Services) showTags(name string, title map[string]any) {
+	if tags := s.tagged[fmt.Sprint(name, " ", title["id"])]; len(tags) > 0 {
+		had, _ := title["tags"].([]any)
+		for _, tag := range tags {
+			had = append(had, tag)
+		}
+		title["tags"] = had
+	}
 }
 
 // Changes returns every change, such as "radarr DELETE /api/v3/movie/1".
@@ -259,6 +316,12 @@ func (s *Services) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.change(w, r, name, path)
 		return
 	}
+	if name == "plex" && path == "/photo/:/transcode" {
+		if data := s.converted(r.URL.Query()); data != nil {
+			_, _ = w.Write(data)
+			return
+		}
+	}
 	if s.getPoster(w, name, path) || (name == "discord" && s.getDiscord(w, r, path)) {
 		return
 	}
@@ -404,6 +467,7 @@ func (s *Services) movies() []map[string]any {
 	list := append(s.list("radarr", "/api/v3/movie"), s.added...)
 	list = slices.DeleteFunc(list, func(movie map[string]any) bool { return s.deleted[fmt.Sprint("radarr ", movie["id"])] })
 	for _, movie := range list {
+		s.showTags("radarr", movie)
 		if size, ok := s.sizes[fmt.Sprint(movie["id"])]; ok {
 			movie["movieFile"].(map[string]any)["size"] = size
 		}
@@ -445,6 +509,7 @@ func (s *Services) series() []map[string]any {
 		size += file["size"].(float64)
 	}
 	for _, series := range list {
+		s.showTags("sonarr", series)
 		if s.continues {
 			series["status"] = "continuing"
 		}
@@ -650,7 +715,9 @@ func (s *Services) change(w http.ResponseWriter, r *http.Request, name, path str
 	var answer any
 	collected := name + " Leaving soon"
 	switch at := name + " " + r.Method + " "; {
-	case at+path == "radarr PUT /api/v3/movie/editor", at+path == "sonarr PUT /api/v3/series/editor", at+path == "sonarr PUT /api/v3/episode/monitor":
+	case at+path == "radarr PUT /api/v3/movie/editor", at+path == "sonarr PUT /api/v3/series/editor":
+		s.editTags(name, body)
+	case at+path == "sonarr PUT /api/v3/episode/monitor":
 	case at+path == "gotify POST /message" && body["message"] != "":
 	case name == "webhook" && r.Method == http.MethodPost && body["event"] != nil:
 	case at+path == "discord POST /hook" && body["content"] != "":

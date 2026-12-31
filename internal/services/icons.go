@@ -24,6 +24,9 @@ import (
 
 const (
 	maxOriginalSize = 30 << 20
+	// These are the largest original that Plex converts.
+	originalWidth  = 2000
+	originalHeight = 3000
 	// plexUpload starts the name of an uploaded poster, which ends with its
 	// SHA-1. Of a season, seasons/1/ is in between.
 	plexUpload = "upload://posters/"
@@ -447,7 +450,12 @@ func (i *icons) original(ctx context.Context, server string, shown shownPoster) 
 	if !strings.HasPrefix(shown.path, "/") {
 		return store.Image{}, errors.New("the server has no image of the poster")
 	}
-	return c.image(ctx, shown.path, nil, maxOriginalSize)
+	image, err := c.image(ctx, shown.path, nil, maxOriginalSize)
+	if status, ok := errors.AsType[statusError](err); ok && status.redirects() {
+		// Plex has the image somewhere else, and gets it to convert it.
+		return c.image(ctx, plexConvert, convertQuery(shown.path, originalWidth, originalHeight), maxOriginalSize)
+	}
+	return image, err
 }
 
 func (i *icons) upload(ctx context.Context, server, item string, image store.Image) error {

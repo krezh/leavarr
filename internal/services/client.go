@@ -40,8 +40,13 @@ func (e statusError) Error() string {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return fmt.Sprintf("the API key was rejected (HTTP %d)", e.code)
 	}
+	if e.redirects() {
+		return fmt.Sprintf("redirected (HTTP %d), check the url", e.code)
+	}
 	return fmt.Sprintf("HTTP %d", e.code)
 }
+
+func (e statusError) redirects() bool { return e.code >= 300 && e.code < 400 }
 
 // at says which path failed. Without one, the whole address is a secret.
 func at(path string, err error) error {
@@ -210,8 +215,6 @@ func (c *client) try(ctx context.Context, call call, read func(io.Reader) error)
 	case code == http.StatusTooManyRequests:
 		seconds, _ := strconv.Atoi(response.Header.Get("Retry-After"))
 		return min(max(time.Duration(seconds)*time.Second, time.Second), maxRateWait), at(path, statusError{code})
-	case code >= 300 && code < 400:
-		return 0, at(path, fmt.Errorf("redirected (HTTP %d), check the url", code))
 	case code != http.StatusOK && (call.method == http.MethodGet || code < 200 || code >= 300):
 		return 0, at(path, statusError{code})
 	}

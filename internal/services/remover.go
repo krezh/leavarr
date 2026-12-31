@@ -163,6 +163,9 @@ func NewRemover(loader *Loader, removals RemovalStore, limit Limit, icon *config
 	loader.afterLoad = append(loader.afterLoad, func(ctx context.Context, ok bool) {
 		if state := loader.State(); ok && state.usable() {
 			r.Run(ctx)
+			if err := loader.preparePosters(ctx, removals); err != nil && ctx.Err() == nil {
+				slog.Error("can't prepare the posters", "error", err)
+			}
 		} else {
 			// An approval is for what was due then, so it doesn't wait for long.
 			r.takeApproval(state)

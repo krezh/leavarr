@@ -112,6 +112,35 @@ func (l *Loader) Poster(ctx context.Context, id string) (image store.Image, fina
 	return image, final, nil
 }
 
+// preparePosters stores the small posters without an icon, so that no page has to
+// wait for them.
+func (l *Loader) preparePosters(ctx context.Context, posters PosterStore) error {
+	drawn, err := posters.DrawnPosters(ctx)
+	if err != nil {
+		return err
+	}
+	tags := map[posterItem]string{}
+	for _, p := range drawn {
+		tags[posterItem{p.Server, p.Item}] = p.Tag
+	}
+	var ids []string
+	l.mu.Lock()
+	for id, item := range l.posters {
+		if tags[posterItem{item.Server, item.ID}] == item.Poster {
+			ids = append(ids, id)
+		}
+	}
+	l.mu.Unlock()
+	for _, id := range ids {
+		if _, _, err := l.Poster(ctx, id); ctx.Err() != nil {
+			return ctx.Err()
+		} else if err != nil && !errors.Is(err, ErrNoPoster) {
+			slog.Warn("can't prepare a poster", "error", err)
+		}
+	}
+	return nil
+}
+
 // convertQuery makes Plex convert an image to about this size, but not enlarge it.
 func convertQuery(path string, width, height int) url.Values {
 	return url.Values{"url": {path}, "width": {strconv.Itoa(width)}, "height": {strconv.Itoa(height)}, "minSize": {"1"}, "upscale": {"0"}}

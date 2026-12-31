@@ -228,6 +228,12 @@ func TestSmallPosterIsStored(t *testing.T) {
 		return media.LibraryItem{}
 	}()
 	id := ItemPosterID(item)
+	// It is there before anyone asks for it.
+	if small, err := jpeg.Decode(bytes.NewReader(b.cache.posters[id].Data)); err != nil || small.Bounds().Dx() != posterWidth {
+		t.Errorf("the prepared poster = %v", err)
+	} else if red, _, _, _ := small.At(28, 50).RGBA(); red>>8 > 20 {
+		t.Error("the prepared poster has the icon")
+	}
 	fetch := func(stored bool) {
 		t.Helper()
 		clear(b.cache.posters)

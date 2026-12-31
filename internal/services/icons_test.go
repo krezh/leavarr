@@ -10,6 +10,8 @@ import (
 	"image/png"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,8 +49,14 @@ func (d *drawnPosters) UpdateDrawnPoster(_ context.Context, p store.DrawnPoster)
 	return nil
 }
 
-func (d *drawnPosters) OriginalPoster(_ context.Context, server, item string) (store.Image, bool, error) {
-	original, ok := d.originals[posterItem{server, item}]
+func (d *drawnPosters) OriginalPoster(_ context.Context, server, item string) (store.Original, bool, error) {
+	image, ok := d.originals[posterItem{server, item}]
+	original := store.Original{Image: image}
+	for _, p := range d.drawn {
+		if p.Server == server && p.Item == item {
+			original.Tag = p.Tag
+		}
+	}
 	return original, ok, nil
 }
 
@@ -168,7 +176,7 @@ func TestIcons(t *testing.T) {
 		if title.Name != "Seen Movie" {
 			continue
 		}
-		poster, err := b.loader.Poster(t.Context(), ItemPosterID(title.Library[0]))
+		poster, _, err := b.loader.Poster(t.Context(), ItemPosterID(title.Library[0]))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,6 +209,89 @@ func TestIcons(t *testing.T) {
 	}
 	if len(b.store.drawn) != 0 {
 		t.Errorf("drawn = %+v", b.store.drawn)
+	}
+}
+
+// The small poster is only stored while the server surely shows the one with the
+// icon.
+func TestSmallPosterIsStored(t *testing.T) {
+	b := newIconBench(t)
+	b.load()
+	b.load()
+	item := func() media.LibraryItem {
+		for _, title := range b.loader.State().Snapshot.Titles {
+			if title.Name == "Seen Movie" {
+				return title.Library[0]
+			}
+		}
+		t.Fatal("the title is gone")
+		return media.LibraryItem{}
+	}()
+	id := ItemPosterID(item)
+	fetch := func(stored bool) {
+		t.Helper()
+		clear(b.cache.posters)
+		first, final, err := b.loader.Poster(t.Context(), id)
+		if err != nil || final != stored {
+			t.Fatalf("final = %v, %v", final, err)
+		}
+		if got, ok := b.cache.posters[id]; ok != stored || (stored && !bytes.Equal(got.Data, first.Data)) {
+			t.Errorf("stored = %v, want %v", ok, stored)
+		}
+	}
+	fetch(true)
+	for i := range b.store.drawn {
+		b.store.drawn[i].Tag = "another"
+	}
+	fetch(false)
+}
+
+// slowOriginals counts how many requests have an original at once.
+type slowOriginals struct {
+	Cache
+	now, most atomic.Int32
+}
+
+func (s *slowOriginals) Poster(context.Context, string) (store.Image, bool, error) {
+	return store.Image{}, false, nil
+}
+
+func (s *slowOriginals) OriginalPoster(ctx context.Context, server, item string) (store.Original, bool, error) {
+	now := s.now.Add(1)
+	defer s.now.Add(-1)
+	for most := s.most.Load(); now > most && !s.most.CompareAndSwap(most, now); most = s.most.Load() {
+	}
+	time.Sleep(5 * time.Millisecond)
+	return s.Cache.OriginalPoster(ctx, server, item)
+}
+
+func TestManyPostersAtOnce(t *testing.T) {
+	b := newIconBench(t)
+	b.load()
+	b.loader.mu.Lock()
+	var ids []string
+	for id, item := range b.loader.posters {
+		if item.ID == "11" {
+			ids = append(ids, id)
+		}
+	}
+	b.loader.mu.Unlock()
+	if len(ids) != 1 {
+		t.Fatalf("posters = %q", ids)
+	}
+	slow := &slowOriginals{Cache: b.loader.cache}
+	b.loader.cache = slow
+	var group sync.WaitGroup
+	for range 40 {
+		group.Go(func() {
+			if _, _, err := b.loader.Poster(t.Context(), ids[0]); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	group.Wait()
+	if most := slow.most.Load(); most > posterFetches {
+		t.Errorf("%d originals at once, want at most %d", most, posterFetches)
 	}
 }
 

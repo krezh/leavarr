@@ -49,15 +49,22 @@ func (s *Store) UpdateDrawnPoster(ctx context.Context, p DrawnPoster) error {
 	return err
 }
 
+// Original is a poster without its icon.
+type Original struct {
+	Image
+	// Tag is that of the DrawnPoster.
+	Tag string
+}
+
 // OriginalPoster returns a poster without its icon. It returns false if the
 // poster has none.
-func (s *Store) OriginalPoster(ctx context.Context, server, item string) (Image, bool, error) {
-	var image Image
-	err := s.pool.QueryRow(ctx, "SELECT type, original FROM drawn_posters WHERE server = $1 AND item = $2", server, item).Scan(&image.Type, &image.Data)
+func (s *Store) OriginalPoster(ctx context.Context, server, item string) (Original, bool, error) {
+	var original Original
+	err := s.pool.QueryRow(ctx, "SELECT type, original, tag FROM drawn_posters WHERE server = $1 AND item = $2", server, item).Scan(&original.Type, &original.Data, &original.Tag)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Image{}, false, nil
+		return Original{}, false, nil
 	}
-	return image, err == nil, err
+	return original, err == nil, err
 }
 
 // RemoveDrawnPoster forgets a poster that has no icon any more.

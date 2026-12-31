@@ -34,6 +34,9 @@ func TestDrawnPosters(t *testing.T) {
 	poster.Drawn, poster.Look, poster.Tag = []string{"one", "two"}, "badge", "/thumb/2"
 	check(s.UpdateDrawnPoster(ctx, poster))
 	expect("first", poster, other)
+	if original, _, err := s.OriginalPoster(ctx, "plex/main", "1"); err != nil || original.Tag != "/thumb/2" || original.Type != "image/png" {
+		t.Errorf("original = %+v, %v", original, err)
+	}
 
 	poster = DrawnPoster{Server: "plex/main", Item: "1", Drawn: []string{"four"}}
 	check(s.AddDrawnPoster(ctx, poster, Image{"image/jpeg", []byte("second")}))

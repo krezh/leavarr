@@ -366,7 +366,7 @@ func (s *server) poster(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	image, err := s.Poster(r.Context(), id)
+	image, final, err := s.Poster(r.Context(), id)
 	switch {
 	case errors.Is(err, services.ErrNoPoster):
 		http.NotFound(w, r)
@@ -378,8 +378,10 @@ func (s *server) poster(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the poster can't be loaded", http.StatusBadGateway)
 		return
 	}
-	// The ID changes with the poster.
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Cache-Control", "no-store")
+	if final {
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
 	w.Header().Set("Content-Type", image.Type)
 	_, _ = w.Write(image.Data)
 }

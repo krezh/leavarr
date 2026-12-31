@@ -42,6 +42,7 @@ func TestDraw(t *testing.T) {
 		"bottom left":  {1000, 1500, "Leaves 8 Jan", "bottom_left", image.Pt(70, 1375), image.Pt(930, 1375), 1000, 1500},
 		"bottom right": {1000, 1500, "Leaves 8 Jan", "bottom_right", image.Pt(930, 1375), image.Pt(70, 1375), 1000, 1500},
 		"large":        {2000, 3000, "Leaves 8 Jan", "top_left", image.Pt(140, 250), image.Pt(1860, 250), 2000, 3000},
+		"very large":   {4000, 6000, "Leaves 8 Jan", "top_left", image.Pt(140, 250), image.Pt(1860, 250), 2000, 3000},
 		"small":        {200, 300, "Leaves 8 Jan", "top_left", image.Pt(70, 125), image.Pt(930, 125), 1000, 1500},
 		"long text":    {1000, 1500, "This title leaves the library on {date}", "top_left", image.Pt(930, 125), image.Pt(980, 125), 1000, 1500},
 	} {

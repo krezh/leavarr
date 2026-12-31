@@ -28,7 +28,7 @@ type Cache interface {
 	SavePlays(ctx context.Context, source string, plays map[string]media.Play, sync store.Sync, replace bool) error
 	Poster(ctx context.Context, id string) (store.Image, bool, error)
 	SavePoster(ctx context.Context, id string, image store.Image) error
-	OriginalPoster(ctx context.Context, server, item string) (store.Image, bool, error)
+	OriginalPoster(ctx context.Context, server, item string) (store.Original, bool, error)
 	Accounts(ctx context.Context) (signedIn, links []media.Account, err error)
 	Link(ctx context.Context, keys []string) error
 	Unlink(ctx context.Context, keys []string) error

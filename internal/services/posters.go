@@ -62,45 +62,54 @@ func postersOf(snapshot *media.Snapshot) map[string]media.LibraryItem {
 }
 
 // Poster returns a poster of the last load. It fetches the poster from the
-// media server the first time.
-func (l *Loader) Poster(ctx context.Context, id string) (store.Image, error) {
+// media server the first time. Final is false if the ID could get another image.
+func (l *Loader) Poster(ctx context.Context, id string) (image store.Image, final bool, err error) {
 	l.mu.Lock()
 	item, ok := l.posters[id]
 	l.mu.Unlock()
 	if !ok {
-		return store.Image{}, ErrNoPoster
+		return store.Image{}, false, ErrNoPoster
 	}
 	if image, ok, err := l.cache.Poster(ctx, id); ok || err != nil {
-		return image, err
-	}
-	// Leavarr shows the time left itself, so it needs the poster without the icon.
-	original, ok, err := l.cache.OriginalPoster(ctx, item.Server, item.ID)
-	if err != nil {
-		return store.Image{}, err
-	}
-	if ok {
-		if small, err := icon.Resize(original.Data, posterWidth); err == nil {
-			return store.Image{Type: "image/jpeg", Data: small}, nil
-		}
+		return image, ok, err
 	}
 	select {
 	case l.fetches <- struct{}{}:
 		defer func() { <-l.fetches }()
 	case <-ctx.Done():
-		return store.Image{}, ctx.Err()
+		return store.Image{}, false, ctx.Err()
 	}
-	index := slices.IndexFunc(l.connections, func(c config.NamedConnection) bool { return c.FullName() == item.Server })
-	if index < 0 {
-		return store.Image{}, ErrNoPoster
+	// Another request can have stored it meanwhile.
+	if image, ok, err := l.cache.Poster(ctx, id); ok || err != nil {
+		return image, ok, err
 	}
-	image, err := fetchPoster(ctx, l.connections[index], item)
+	original, drawn, err := l.cache.OriginalPoster(ctx, item.Server, item.ID)
 	if err != nil {
-		return store.Image{}, fmt.Errorf("%s: %w", item.Server, err)
+		return store.Image{}, false, err
 	}
-	if err := l.cache.SavePoster(ctx, id, image); err != nil {
-		slog.Warn("can't store a poster", "error", err)
+	final = true
+	if drawn {
+		// Leavarr shows the time left itself, so it needs the poster without the
+		// icon. With another tag, someone could have changed the poster since.
+		image.Type, final = "image/jpeg", original.Tag == item.Poster
+		if image.Data, err = icon.Resize(original.Data, posterWidth); err != nil {
+			return store.Image{}, false, fmt.Errorf("shrink a poster from %s: %w", item.Server, err)
+		}
+	} else {
+		index := slices.IndexFunc(l.connections, func(c config.NamedConnection) bool { return c.FullName() == item.Server })
+		if index < 0 {
+			return store.Image{}, false, ErrNoPoster
+		}
+		if image, err = fetchPoster(ctx, l.connections[index], item); err != nil {
+			return store.Image{}, false, fmt.Errorf("%s: %w", item.Server, err)
+		}
 	}
-	return image, nil
+	if final {
+		if err := l.cache.SavePoster(ctx, id, image); err != nil {
+			slog.Warn("can't store a poster", "error", err)
+		}
+	}
+	return image, final, nil
 }
 
 // convertQuery makes Plex convert an image to about this size, but not enlarge it.

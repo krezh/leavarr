@@ -53,14 +53,14 @@ func TestAPI(t *testing.T) {
 		Refresh:     func() { refreshed = true },
 		People:      &people{},
 		Access:      &people{},
-		Poster: func(_ context.Context, id string) (store.Image, error) {
+		Poster: func(_ context.Context, id string) (store.Image, bool, error) {
 			switch id {
-			case "good":
-				return store.Image{Type: "image/png", Data: []byte("image")}, nil
+			case "good", "changing":
+				return store.Image{Type: "image/png", Data: []byte("image")}, id == "good", nil
 			case "broken":
-				return store.Image{}, errors.New("hunter2")
+				return store.Image{}, false, errors.New("hunter2")
 			}
-			return store.Image{}, services.ErrNoPoster
+			return store.Image{}, false, services.ErrNoPoster
 		},
 	})
 	if err != nil {
@@ -175,6 +175,11 @@ func TestAPI(t *testing.T) {
 	for _, path := range []string{"/api/posters/good.jpg", "/api/posters/good"} {
 		if rec := send("GET", path, "", "same-origin"); rec.Body.String() != "image" || rec.Header().Get("Content-Type") != "image/png" {
 			t.Errorf("%s = %+v", path, rec)
+		}
+	}
+	for id, want := range map[string]string{"good": "private, max-age=31536000, immutable", "changing": "no-store"} {
+		if got := send("GET", "/api/posters/"+id+".jpg", "", "same-origin").Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control = %q, want %q", id, got, want)
 		}
 	}
 	if rec := send("GET", "/api/posters/broken", "", "same-origin"); rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "hunter2") {

@@ -37,9 +37,11 @@ func TestAccess(t *testing.T) {
 		Assets:  fstest.MapFS{"index.html": {}},
 		State:   func() services.State { return services.State{} },
 		Refresh: func() {},
-		Poster:  func(context.Context, string) (store.Image, error) { return store.Image{Type: "image/png"}, nil },
-		People:  &people{},
-		Access:  &people{},
+		Poster: func(context.Context, string) (store.Image, bool, error) {
+			return store.Image{Type: "image/png"}, true, nil
+		},
+		People: &people{},
+		Access: &people{},
 	}
 	off, err := New(options)
 	if err != nil {

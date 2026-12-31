@@ -41,8 +41,8 @@ type Options struct {
 	Refresh func()
 	// SignIn is nil if sign-in is off.
 	SignIn *signin.Service
-	// Poster returns the poster with an ID.
-	Poster func(ctx context.Context, id string) (store.Image, error)
+	// Poster returns the poster with an ID, and whether that stays the same.
+	Poster func(ctx context.Context, id string) (image store.Image, final bool, err error)
 	People People
 	Access Access
 	// Removals is nil if Leavarr may not remove anything.

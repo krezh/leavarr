@@ -37,7 +37,7 @@ type PosterStore interface {
 	DrawnPosters(ctx context.Context) ([]store.DrawnPoster, error)
 	AddDrawnPoster(ctx context.Context, p store.DrawnPoster, original store.Image) error
 	UpdateDrawnPoster(ctx context.Context, p store.DrawnPoster) error
-	OriginalPoster(ctx context.Context, server, item string) (store.Image, bool, error)
+	OriginalPoster(ctx context.Context, server, item string) (store.Original, bool, error)
 	RemoveDrawnPoster(ctx context.Context, server, item string) error
 }
 
@@ -296,13 +296,14 @@ func (i *icons) draw(ctx context.Context, want wantedIcon, known store.DrawnPost
 		known.Tag = want.tag
 		return i.store.UpdateDrawnPoster(ctx, known)
 	case ours:
-		var ok bool
-		if original, ok, err = i.store.OriginalPoster(ctx, want.server, want.item); err != nil {
+		stored, ok, err := i.store.OriginalPoster(ctx, want.server, want.item)
+		if err != nil {
 			return err
 		}
 		if !ok {
 			return errors.New("the original is missing")
 		}
+		original = stored.Image
 	default:
 		if original, err = i.original(ctx, want.server, shown); err != nil {
 			return err
@@ -361,7 +362,7 @@ func (i *icons) restore(ctx context.Context, p store.DrawnPoster) error {
 		if !ok {
 			return errors.New("the original is missing")
 		}
-		if err := i.upload(ctx, p.Server, p.Item, original); err != nil {
+		if err := i.upload(ctx, p.Server, p.Item, original.Image); err != nil {
 			return err
 		}
 	case p.Source == "" || shown.source != p.Source:

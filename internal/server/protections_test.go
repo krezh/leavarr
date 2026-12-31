@@ -71,8 +71,10 @@ func TestProtections(t *testing.T) {
 	}
 	handler, err := New(Options{
 		Assets: fstest.MapFS{"index.html": {}}, Rules: cfg.Rules, Durations: []string{"30d", "6mo"},
-		State:  func() services.State { return services.State{Snapshot: snapshot} },
-		Poster: func(context.Context, string) (store.Image, error) { return store.Image{Type: "image/png"}, nil },
+		State: func() services.State { return services.State{Snapshot: snapshot} },
+		Poster: func(context.Context, string) (store.Image, bool, error) {
+			return store.Image{Type: "image/png"}, true, nil
+		},
 		People: known, Access: known,
 		SignIn: signin.New(config.SignIn{URL: "http://leavarr", Session: "1d"}, nil, session),
 	})

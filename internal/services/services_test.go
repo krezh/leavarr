@@ -738,15 +738,15 @@ func TestPoster(t *testing.T) {
 		id += PosterID(title, func(media.LibraryItem) bool { return true })
 	}
 	for range 2 {
-		image, err := loader.Poster(ctx, id)
-		if err != nil || image.Type != "image/png" || string(image.Data) != fake.Poster {
+		image, final, err := loader.Poster(ctx, id)
+		if err != nil || !final || image.Type != "image/png" || string(image.Data) != fake.Poster {
 			t.Errorf("poster = %+v, %v", image, err)
 		}
 	}
 	if fetched != 1 {
 		t.Errorf("fetched %d times, want once", fetched)
 	}
-	if _, err := loader.Poster(ctx, "nope"); !errors.Is(err, ErrNoPoster) {
+	if _, _, err := loader.Poster(ctx, "nope"); !errors.Is(err, ErrNoPoster) {
 		t.Errorf("err = %v, want ErrNoPoster", err)
 	}
 }

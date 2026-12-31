@@ -39,7 +39,12 @@ const (
 const (
 	quality   = 92
 	maxPixels = 50_000_000
+	maxWidth  = 2000
 )
+
+// working is held while a poster is changed, since a large one needs a lot of
+// memory.
+var working sync.Mutex
 
 // Positions has the places where the badge can be.
 var Positions = []string{"top_left", "top_right", "bottom_left", "bottom_right"}
@@ -71,8 +76,10 @@ func CanWrite(text string) bool {
 }
 
 // Draw returns the poster with a badge, as a JPEG. Small posters get larger, so
-// that the text is sharp.
+// that the text is sharp, and very large ones smaller.
 func Draw(poster []byte, text string, style Style) ([]byte, error) {
+	working.Lock()
+	defer working.Unlock()
 	background, err := parseColor(style.Background)
 	if err != nil {
 		return nil, err
@@ -85,7 +92,7 @@ func Draw(poster []byte, text string, style Style) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	canvas := scaled(original, max(original.Bounds().Dx(), baseWidth))
+	canvas := scaled(original, min(max(original.Bounds().Dx(), baseWidth), maxWidth))
 	size := canvas.Bounds().Size()
 	unit := float64(size.X) / baseWidth
 
@@ -125,6 +132,8 @@ func Draw(poster []byte, text string, style Style) ([]byte, error) {
 
 // Resize returns the poster with this width, as a JPEG.
 func Resize(poster []byte, width int) ([]byte, error) {
+	working.Lock()
+	defer working.Unlock()
 	original, err := decode(poster)
 	if err != nil {
 		return nil, err

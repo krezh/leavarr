@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/krezh/leavarr/compare/0.1.6...0.1.7) (2026-12-31)
+
+
+### Performance Improvements
+
+* read the file details of Jellyfin's lists only once ([2750131](https://github.com/krezh/leavarr/commit/2750131c648623081df7e03d05fe14e00902880d))
+
 ## [0.1.6](https://github.com/krezh/leavarr/compare/0.1.5...0.1.6) (2026-12-31)
 
 

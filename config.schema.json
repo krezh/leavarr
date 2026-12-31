@@ -181,8 +181,6 @@
                   "newer_episodes",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -225,8 +223,6 @@
                   "newer_episodes",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -259,8 +255,6 @@
                   "newer_episodes",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -300,8 +294,6 @@
                   "newer_episodes",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ],
@@ -309,8 +301,6 @@
                   "How many newer episodes have a file. It is 0 for the newest one.",
                   "How often it was watched, also partly.",
                   "Its rating, from 0 to 10.",
-                  "The ratio of its torrents, by the lowest.",
-                  "How many days its torrents have seeded, by the one with the least.",
                   "How many people voted to remove it.",
                   "The year it is from."
                 ],
@@ -506,8 +496,7 @@
               "field": {
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ]
               }
             },
@@ -538,8 +527,7 @@
               "field": {
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ]
               },
               "is": {
@@ -573,13 +561,11 @@
                 "description": "Another field to compare with.",
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ],
                 "enumDescriptions": [
                   "Whether Sonarr or Radarr monitors it.",
-                  "Whether anyone requested it in Seerr.",
-                  "Whether any of its torrents still seeds."
+                  "Whether anyone requested it in Seerr."
                 ],
                 "type": "string"
               },
@@ -924,12 +910,9 @@
             "play_count",
             "quality_profile",
             "rating",
-            "ratio",
             "request_date",
             "requested",
             "requested_by",
-            "seed_time",
-            "seeding",
             "series_status",
             "size",
             "tags",
@@ -949,12 +932,9 @@
             "How often it was watched, also partly.",
             "Its quality profile in Sonarr or Radarr.",
             "Its rating, from 0 to 10.",
-            "The ratio of its torrents, by the lowest.",
             "When it was last requested. Empty if nobody has.",
             "Whether anyone requested it in Seerr.",
             "Everyone who requested it in Seerr.",
-            "How many days its torrents have seeded, by the one with the least.",
-            "Whether any of its torrents still seeds.",
             "Its status in Sonarr, such as ended or continuing.",
             "How much space its files take.",
             "Its tags in Sonarr or Radarr.",
@@ -1178,8 +1158,6 @@
                   "percent_watched",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -1222,8 +1200,6 @@
                   "percent_watched",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -1256,8 +1232,6 @@
                   "percent_watched",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -1297,8 +1271,6 @@
                   "percent_watched",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ],
@@ -1306,8 +1278,6 @@
                   "The furthest anyone got, from 0 to 100.",
                   "How often it was watched, also partly.",
                   "Its rating, from 0 to 10.",
-                  "The ratio of its torrents, by the lowest.",
-                  "How many days its torrents have seeded, by the one with the least.",
                   "How many people voted to remove it.",
                   "The year it is from."
                 ],
@@ -1503,8 +1473,7 @@
               "field": {
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ]
               }
             },
@@ -1535,8 +1504,7 @@
               "field": {
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ]
               },
               "is": {
@@ -1570,13 +1538,11 @@
                 "description": "Another field to compare with.",
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ],
                 "enumDescriptions": [
                   "Whether Sonarr or Radarr monitors it.",
-                  "Whether anyone requested it in Seerr.",
-                  "Whether any of its torrents still seeds."
+                  "Whether anyone requested it in Seerr."
                 ],
                 "type": "string"
               },
@@ -1922,14 +1888,11 @@
             "play_count",
             "quality_profile",
             "rating",
-            "ratio",
             "release_date",
             "request_date",
             "requested",
             "requested_by",
             "resolution",
-            "seed_time",
-            "seeding",
             "size",
             "tags",
             "voted_by",
@@ -1949,14 +1912,11 @@
             "How often it was watched, also partly.",
             "Its quality profile in Sonarr or Radarr.",
             "Its rating, from 0 to 10.",
-            "The ratio of its torrents, by the lowest.",
             "When it was released or first aired.",
             "When it was last requested. Empty if nobody has.",
             "Whether anyone requested it in Seerr.",
             "Everyone who requested it in Seerr.",
             "The resolution of the file, such as 1080p.",
-            "How many days its torrents have seeded, by the one with the least.",
-            "Whether any of its torrents still seeds.",
             "How much space its files take.",
             "Its tags in Sonarr or Radarr.",
             "Everyone who voted to remove it.",
@@ -2100,18 +2060,6 @@
                   ]
                 }
               },
-              "still_seeding": {
-                "description": "What happens while a torrent of the series still seeds.",
-                "enum": [
-                  "wait",
-                  "ignore"
-                ],
-                "enumDescriptions": [
-                  "Everything stays until it is done.",
-                  "The torrent stays as it is."
-                ],
-                "type": "string"
-              },
               "when": {
                 "$ref": "#/definitions/season_condition"
               }
@@ -2170,18 +2118,6 @@
                     }
                   ]
                 }
-              },
-              "still_seeding": {
-                "description": "What happens while a torrent of the series still seeds.",
-                "enum": [
-                  "wait",
-                  "ignore"
-                ],
-                "enumDescriptions": [
-                  "Everything stays until it is done.",
-                  "The torrent stays as it is."
-                ],
-                "type": "string"
               },
               "when": {
                 "$ref": "#/definitions/episode_condition"
@@ -2351,20 +2287,6 @@
           "minItems": 1,
           "type": "array"
         },
-        "still_seeding": {
-          "description": "What happens while a torrent of the title still seeds.",
-          "enum": [
-            "wait",
-            "remove_torrent",
-            "ignore"
-          ],
-          "enumDescriptions": [
-            "The title stays until it is done.",
-            "The torrent is removed too.",
-            "The torrent stays as it is."
-          ],
-          "type": "string"
-        },
         "when": {
           "description": "Which titles match."
         }
@@ -2378,7 +2300,6 @@
         "grace_period",
         "missing_watch_data",
         "not_in_manager",
-        "still_seeding",
         "steps",
         "when"
       ],
@@ -2564,8 +2485,6 @@
                   "newer_seasons",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -2609,8 +2528,6 @@
                   "newer_seasons",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -2644,8 +2561,6 @@
                   "newer_seasons",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -2686,8 +2601,6 @@
                   "newer_seasons",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ],
@@ -2696,8 +2609,6 @@
                   "How many newer seasons have files. It is 0 for the newest one.",
                   "How often it was watched, also partly.",
                   "Its rating, from 0 to 10.",
-                  "The ratio of its torrents, by the lowest.",
-                  "How many days its torrents have seeded, by the one with the least.",
                   "How many people voted to remove it.",
                   "The year it is from."
                 ],
@@ -2893,8 +2804,7 @@
               "field": {
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ]
               }
             },
@@ -2925,8 +2835,7 @@
               "field": {
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ]
               },
               "is": {
@@ -2960,13 +2869,11 @@
                 "description": "Another field to compare with.",
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ],
                 "enumDescriptions": [
                   "Whether Sonarr or Radarr monitors it.",
-                  "Whether anyone requested it in Seerr.",
-                  "Whether any of its torrents still seeds."
+                  "Whether anyone requested it in Seerr."
                 ],
                 "type": "string"
               },
@@ -3317,12 +3224,9 @@
             "play_count",
             "quality_profile",
             "rating",
-            "ratio",
             "request_date",
             "requested",
             "requested_by",
-            "seed_time",
-            "seeding",
             "series_status",
             "size",
             "tags",
@@ -3344,12 +3248,9 @@
             "How often it was watched, also partly.",
             "Its quality profile in Sonarr or Radarr.",
             "Its rating, from 0 to 10.",
-            "The ratio of its torrents, by the lowest.",
             "When it was last requested. Empty if nobody has.",
             "Whether anyone requested it in Seerr.",
             "Everyone who requested it in Seerr.",
-            "How many days its torrents have seeded, by the one with the least.",
-            "Whether any of its torrents still seeds.",
             "Its status in Sonarr, such as ended or continuing.",
             "How much space its files take.",
             "Its tags in Sonarr or Radarr.",
@@ -3574,8 +3475,6 @@
                   "episodes_watched",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -3618,8 +3517,6 @@
                   "episodes_watched",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -3652,8 +3549,6 @@
                   "episodes_watched",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ]
@@ -3693,8 +3588,6 @@
                   "episodes_watched",
                   "play_count",
                   "rating",
-                  "ratio",
-                  "seed_time",
                   "votes",
                   "year"
                 ],
@@ -3702,8 +3595,6 @@
                   "How many different episodes anyone has watched.",
                   "How often it was watched, also partly.",
                   "Its rating, from 0 to 10.",
-                  "The ratio of its torrents, by the lowest.",
-                  "How many days its torrents have seeded, by the one with the least.",
                   "How many people voted to remove it.",
                   "The year it is from."
                 ],
@@ -3899,8 +3790,7 @@
               "field": {
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ]
               }
             },
@@ -3931,8 +3821,7 @@
               "field": {
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ]
               },
               "is": {
@@ -3966,13 +3855,11 @@
                 "description": "Another field to compare with.",
                 "enum": [
                   "monitored",
-                  "requested",
-                  "seeding"
+                  "requested"
                 ],
                 "enumDescriptions": [
                   "Whether Sonarr or Radarr monitors it.",
-                  "Whether anyone requested it in Seerr.",
-                  "Whether any of its torrents still seeds."
+                  "Whether anyone requested it in Seerr."
                 ],
                 "type": "string"
               },
@@ -4323,13 +4210,10 @@
             "play_count",
             "quality_profile",
             "rating",
-            "ratio",
             "release_date",
             "request_date",
             "requested",
             "requested_by",
-            "seed_time",
-            "seeding",
             "series_status",
             "size",
             "tags",
@@ -4351,13 +4235,10 @@
             "How often it was watched, also partly.",
             "Its quality profile in Sonarr or Radarr.",
             "Its rating, from 0 to 10.",
-            "The ratio of its torrents, by the lowest.",
             "When it was released or first aired.",
             "When it was last requested. Empty if nobody has.",
             "Whether anyone requested it in Seerr.",
             "Everyone who requested it in Seerr.",
-            "How many days its torrents have seeded, by the one with the least.",
-            "Whether any of its torrents still seeds.",
             "Its status in Sonarr, such as ended or continuing.",
             "How much space its files take.",
             "Its tags in Sonarr or Radarr.",
@@ -4484,56 +4365,6 @@
               },
               "name": {
                 "description": "A name that is unique among the plex servers. Rules use it as plex/name.",
-                "minLength": 1,
-                "type": "string"
-              },
-              "url": {
-                "description": "Where Leavarr reaches it, such as http://host:port.",
-                "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
-                "patternErrorMessage": "This must look like http://host:port, without a login, ? or #.",
-                "type": "string"
-              }
-            },
-            "required": [
-              "name",
-              "url",
-              "api_key"
-            ],
-            "type": "object"
-          },
-          "type": [
-            "array",
-            "null"
-          ]
-        },
-        "qbittorrent": {
-          "description": "The qbittorrent servers.",
-          "items": {
-            "additionalProperties": false,
-            "description": "A qbittorrent server.",
-            "properties": {
-              "api_key": {
-                "additionalProperties": false,
-                "description": "Its API key. The config only says where the secret is.",
-                "maxProperties": 1,
-                "minProperties": 1,
-                "properties": {
-                  "env": {
-                    "description": "The name of an environment variable with the secret.",
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "file": {
-                    "description": "The absolute path of a file with the secret.",
-                    "pattern": "^/",
-                    "patternErrorMessage": "This must be an absolute path.",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              },
-              "name": {
-                "description": "A name that is unique among the qbittorrent servers. Rules use it as qbittorrent/name.",
                 "minLength": 1,
                 "type": "string"
               },

@@ -97,7 +97,7 @@ func signInSchema() rules.Schema {
 // that isn't there.
 func Schema() ([]byte, error) {
 	connections := rules.Schema{}
-	for _, kind := range []string{"plex", "jellyfin", "sonarr", "radarr", "tracearr", "seerr", "qbittorrent"} {
+	for _, kind := range []string{"plex", "jellyfin", "sonarr", "radarr", "tracearr", "seerr"} {
 		connections[kind] = connectionSchema(kind)
 	}
 	durations := rules.ListSchema("The lengths of time to choose from, besides forever.", rules.PausePeriodSchema("A length of time such as 30d, 8w, 6mo or 1y."))

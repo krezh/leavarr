@@ -15,7 +15,7 @@ var bothServers = []string{"[plex/main]", "[plex/main, jellyfin/main]"}
 func seriesRule(t *testing.T, when string, replace ...string) *rules.Rule {
 	t.Helper()
 	return oneRule(t, when, append(append([]string{
-		"for: movies", "for: series", "radarr/main", "sonarr/main", "still_seeding: ignore", "still_seeding: ignore\n    returning_series: ignore",
+		"for: movies", "for: series", "radarr/main", "sonarr/main", "    steps:", "    returning_series: ignore\n    steps:",
 	}, bothServers...), replace...)...)
 }
 

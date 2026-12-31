@@ -51,8 +51,6 @@ type env struct {
 	Cache
 	// progress reports how many views there are so far.
 	progress func(views int)
-	// torrents is true if a torrent client is connected.
-	torrents bool
 }
 
 // position is where a fetch starts. The zero value means everything.

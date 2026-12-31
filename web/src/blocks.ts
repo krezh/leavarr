@@ -46,7 +46,6 @@ export interface Draft {
   grace: Amount;
   missing: string;
   absent: string;
-  seeding: string;
   returning: string;
   ways: Way[];
   steps: Step[];
@@ -86,9 +85,6 @@ const labels: Record<string, [string, Look]> = {
   quality_profile: ["Quality profile", "other"],
   monitored: ["Monitored", "other"],
   series_status: ["Series status", "other"],
-  seeding: ["Still seeding", "other"],
-  seed_time: ["Days seeded", "other"],
-  ratio: ["Ratio", "other"],
 };
 
 export const fieldLabel = (field: string) => labels[field]?.[0] ?? field;
@@ -137,7 +133,6 @@ export const fieldGroups: [string, string[]][] = [
       "series_status",
     ],
   ],
-  ["Torrents", ["seeding", "seed_time", "ratio"]],
 ];
 
 // Steps with a value have a placeholder for it.
@@ -379,7 +374,6 @@ export const newDraft = (): Draft => ({
   grace: { n: "", unit: "" },
   missing: "",
   absent: "",
-  seeding: "",
   returning: "",
   ways: [newWay()],
   steps: [],
@@ -447,7 +441,6 @@ export function toDraft(source: Source, blocks: Blocks): Draft {
     grace: amount(source.gracePeriod),
     missing: source.missingWatchData,
     absent: source.notInManager,
-    seeding: source.stillSeeding,
     returning: source.returningSeries,
     ways: (source.when.any ?? [source.when]).map((c) =>
       newWay(c.all ? c.all.map((c) => toNode(c, blocks)) : [toNode(c, blocks)]),
@@ -557,7 +550,6 @@ export function ruleLines(draft: Draft, blocks: Blocks): string[] {
     `grace_period: ${periodText(draft.grace) || "?"}`,
     `missing_watch_data: ${draft.missing || "?"}`,
     `not_in_manager: ${draft.absent || "?"}`,
-    `still_seeding: ${draft.seeding || "?"}`,
   ];
   if (draft.for === "series")
     lines.push(`returning_series: ${draft.returning || "?"}`);
@@ -674,16 +666,11 @@ export function needs(draft: Draft, taken: string[], blocks: Blocks): Need[] {
     "Either deleting, or a tag or quality profile. Nothing is left to change after deleting",
   );
   need(
-    !has("delete").length &&
-      (draft.absent === "delete_from_server" ||
-        draft.seeding === "remove_torrent"),
+    !has("delete").length && draft.absent === "delete_from_server",
     "The step that deletes, since a special case deletes too",
   );
   need(
-    !draft.missing ||
-      !draft.absent ||
-      !draft.seeding ||
-      (kind === "series" && !draft.returning),
+    !draft.missing || !draft.absent || (kind === "series" && !draft.returning),
     "What to do in special cases",
     true,
   );

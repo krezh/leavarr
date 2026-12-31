@@ -110,12 +110,10 @@ type call struct {
 	body         []byte
 }
 
-// send changes something. The body is a form or anything that can be JSON.
+// send changes something. The body is sent as JSON, unless it is nil.
 func (c *client) send(ctx context.Context, method, path string, body any) error {
 	request := call{method: method, path: path}
-	if form, ok := body.(url.Values); ok {
-		request.contentType, request.body = "application/x-www-form-urlencoded", []byte(form.Encode())
-	} else if body != nil {
+	if body != nil {
 		data, err := json.Marshal(body)
 		if err != nil {
 			return err

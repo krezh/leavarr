@@ -132,10 +132,6 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string]map[string]Correctio
 		t.Managed = append(t.Managed, item)
 		addName(t, item.Title, item.Year)
 	}
-	torrents := byHash(src.Torrents)
-	for _, t := range titles {
-		t.setTorrents(torrents)
-	}
 
 	listed := map[string]IDs{}
 	for _, item := range src.Library {
@@ -169,7 +165,7 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string]map[string]Correctio
 		}
 	}
 
-	snapshot := &Snapshot{Covered: src.Covered, HasTorrents: src.HasTorrents, Libraries: src.Libraries, Accounts: accounts, Removed: removedOf(src.Status)}
+	snapshot := &Snapshot{Covered: src.Covered, Libraries: src.Libraries, Accounts: accounts, Removed: removedOf(src.Status)}
 	snapshot.setFormer(src.Before, listed)
 	byRoot := snapshot.setPast(src.Before, titles, doubles)
 	at := src.At
@@ -264,42 +260,6 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string]map[string]Correctio
 		}
 	}
 	return snapshot, corrections
-}
-
-// byHash returns the torrents by their hash in lower case. Several clients can
-// have the same one.
-func byHash(list []Torrent) map[string][]Torrent {
-	torrents := map[string][]Torrent{}
-	for _, torrent := range list {
-		hash := strings.ToLower(torrent.Hash)
-		torrents[hash] = append(torrents[hash], torrent)
-	}
-	return torrents
-}
-
-func (t *Title) setTorrents(torrents map[string][]Torrent) {
-	t.Torrents = nil
-	for _, item := range t.Managed {
-		for _, download := range item.Downloads {
-			for _, torrent := range torrents[strings.ToLower(download)] {
-				if !slices.Contains(t.Torrents, torrent) {
-					t.Torrents = append(t.Torrents, torrent)
-				}
-			}
-		}
-	}
-}
-
-// WithDownloads returns the title with what each of its managed items was
-// downloaded with, and the torrents of that.
-func (t *Title) WithDownloads(downloads [][]string, torrents []Torrent) *Title {
-	changed := *t
-	changed.Managed = slices.Clone(t.Managed)
-	for i := range changed.Managed {
-		changed.Managed[i].Downloads = downloads[i]
-	}
-	changed.setTorrents(byHash(torrents))
-	return &changed
 }
 
 // aliases has the titles by the IDs that their copies and requests have together.

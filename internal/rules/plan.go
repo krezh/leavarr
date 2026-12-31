@@ -18,7 +18,6 @@ const (
 	DeleteFiles      = "delete_files"
 	Delete           = "delete"
 	AddExclusion     = "add_import_exclusion"
-	RemoveTorrent    = "remove_torrent"
 	DeleteFromServer = "delete_from_server"
 	RemoveFromSeerr  = "remove_from_seerr"
 	SetProfile       = "set_quality_profile"
@@ -39,8 +38,6 @@ type Action struct {
 	Episodes []int `json:"-"`
 	// Value is the quality profile or the tag.
 	Value string `json:"-"`
-	// Hashes has the torrents to remove.
-	Hashes []string `json:"-"`
 	// TMDB is the title's ID in Seerr.
 	TMDB int `json:"-"`
 	// Item is the ID on a media server.
@@ -53,8 +50,7 @@ func (a Action) Done() string {
 	return map[string]string{"Stop": "Stopped", "Add": "Added", "Remove": "Removed", "Delete": "Deleted", "Change": "Changed"}[verb] + " " + rest
 }
 
-// Deletes reports whether the action deletes files of the title. A torrent has
-// its own, and is only removed together with them.
+// Deletes reports whether the action deletes files of the title.
 func (a Action) Deletes() bool {
 	return a.Kind == Delete || a.Kind == DeleteFiles || a.Kind == DeleteFromServer
 }
@@ -173,10 +169,10 @@ func (r *Rule) Plan(title *media.Title, snapshot *media.Snapshot, now time.Time)
 	if match.Unit != "" {
 		return r.planParts(v, match.going(false), false)
 	}
-	return r.plan(v, kept, snapshot)
+	return r.plan(v, kept)
 }
 
-func (r *Rule) plan(v *view, kept []media.Protection, snapshot *media.Snapshot) *Plan {
+func (r *Rule) plan(v *view, kept []media.Protection) *Plan {
 	title := v.title
 	plan := &Plan{Managed: v.managed, Whole: len(kept) == 0, OtherCopies: len(v.library) < len(title.Library) ||
 		slices.ContainsFunc(title.Managed, func(item media.ManagedItem) bool { return item.Manager != r.Manager && item.HasFiles })}
@@ -200,20 +196,6 @@ func (r *Rule) plan(v *view, kept []media.Protection, snapshot *media.Snapshot) 
 		}
 		if r.has(AddExclusion) && plan.Whole {
 			add(Action{Kind: AddExclusion, Service: r.Manager, Text: "Add an import exclusion in " + manager})
-		}
-		if r.StillSeeding == RemoveTorrent && r.has(Delete) && plan.Whole {
-			byServer := map[string][]string{}
-			for _, torrent := range v.ownTorrents(snapshot) {
-				byServer[torrent.Server] = append(byServer[torrent.Server], torrent.Hash)
-			}
-			for _, server := range slices.Sorted(maps.Keys(byServer)) {
-				hashes := byServer[server]
-				slices.Sort(hashes)
-				add(Action{Kind: RemoveTorrent, Service: server, Hashes: hashes, Text: "Remove " + plural(len(hashes), "torrent") + " with its files"})
-				if len(hashes) > 1 {
-					plan.Actions[len(plan.Actions)-1].Text = "Remove " + plural(len(hashes), "torrent") + " with their files"
-				}
-			}
 		}
 		files, episodes := v.leavingFiles(kept)
 		switch {
@@ -250,33 +232,4 @@ func (v *view) leavingFiles(kept []media.Protection) (files, episodes []int) {
 	slices.Sort(files)
 	slices.Sort(episodes)
 	return slices.Compact(files), slices.Compact(episodes)
-}
-
-// ownTorrents returns the torrents of the item that nothing else came from.
-func (v *view) ownTorrents(snapshot *media.Snapshot) []media.Torrent {
-	if len(v.title.Torrents) == 0 {
-		return nil
-	}
-	own := map[string]bool{}
-	for _, hash := range v.managed.Downloads {
-		own[strings.ToLower(hash)] = true
-	}
-	for _, title := range snapshot.Titles {
-		for i := range title.Managed {
-			item := &title.Managed[i]
-			if item.Manager == v.managed.Manager && item.ID == v.managed.ID {
-				continue
-			}
-			for _, hash := range item.Downloads {
-				delete(own, strings.ToLower(hash))
-			}
-		}
-	}
-	var list []media.Torrent
-	for _, torrent := range v.title.Torrents {
-		if own[strings.ToLower(torrent.Hash)] {
-			list = append(list, torrent)
-		}
-	}
-	return list
 }

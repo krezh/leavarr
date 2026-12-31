@@ -46,15 +46,10 @@ func TestOnlyCoveredCopies(t *testing.T) {
 }
 
 func TestDeletingNeedsTheStep(t *testing.T) {
-	for _, replace := range [][]string{
-		{"not_in_manager: skip", "not_in_manager: delete_from_server"},
-		{"still_seeding: ignore", "still_seeding: remove_torrent"},
-	} {
-		for steps, valid := range map[string]bool{"[delete]": true, "[show_time_left]": false} {
-			text := strings.NewReplacer(append(replace, "[delete]", steps)...).Replace(settings) + always
-			if _, err := parseRules([]byte(text), connections); (err == nil) != valid || (!valid && !strings.Contains(err.Error(), "needs the step delete")) {
-				t.Errorf("%s with %s: %v", replace[1], steps, err)
-			}
+	for steps, valid := range map[string]bool{"[delete]": true, "[show_time_left]": false} {
+		text := strings.NewReplacer("not_in_manager: skip", "not_in_manager: delete_from_server", "[delete]", steps).Replace(settings) + always
+		if _, err := parseRules([]byte(text), connections); (err == nil) != valid || (!valid && !strings.Contains(err.Error(), "needs the step delete")) {
+			t.Errorf("%s: %v", steps, err)
 		}
 	}
 }
@@ -78,23 +73,6 @@ func TestUnknownStatusStays(t *testing.T) {
 	rule := oneRule(t, always, "movies", "series", "radarr", "sonarr", "not_in_manager: skip", "not_in_manager: delete_from_server", "    steps:", "    returning_series: wait\n    steps:")
 	title := &media.Title{Kind: media.Series, Library: []media.LibraryItem{{Server: "plex/main", Kind: media.Series, IDs: media.IDs{TVDB: 5}, Libraries: []string{"Shows"}}}}
 	if match, _ := rule.Check(title, &media.Snapshot{Covered: covered}, time.Now()); match.State != rules.LeftOut {
-		t.Errorf("match = %+v", match)
-	}
-}
-
-func TestTorrentInTwoClients(t *testing.T) {
-	rule := oneRule(t, always, "still_seeding: ignore", "still_seeding: remove_torrent")
-	title := &media.Title{
-		Kind: media.Movie, Library: []media.LibraryItem{{Server: "plex/main", Libraries: []string{"Movies"}}},
-		Managed:  []media.ManagedItem{{Manager: "radarr/main", HasFiles: true, Downloads: []string{"A"}}},
-		Torrents: []media.Torrent{{Server: "qbittorrent/main", Hash: "a"}},
-	}
-	snapshot := &media.Snapshot{Titles: []*media.Title{title}, Covered: covered}
-	if plan := rule.Plan(title, snapshot, time.Now()); plan == nil || plan.Actions[0].Kind != rules.RemoveTorrent {
-		t.Errorf("plan = %+v", plan)
-	}
-	title.Torrents = append(title.Torrents, media.Torrent{Server: "qbittorrent/other", Hash: "A"})
-	if match, _ := rule.Check(title, snapshot, time.Now()); match.State != rules.LeftOut {
 		t.Errorf("match = %+v", match)
 	}
 }

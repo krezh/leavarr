@@ -171,9 +171,6 @@ func (r *Rule) steps() (before, after []Step) {
 			SetProfile:   profileText(step.Value, manager), AddTag: tagText(step.Value, manager),
 		}[step.Name]})
 	}
-	if r.StillSeeding == "remove_torrent" {
-		after = append(after, Step{RemoveTorrent, "Remove the torrent"})
-	}
 	return before, after
 }
 

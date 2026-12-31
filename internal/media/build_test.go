@@ -286,16 +286,6 @@ func TestMixedIDs(t *testing.T) {
 	}
 }
 
-func TestSameTorrentTwice(t *testing.T) {
-	snapshot := Build(Sources{
-		Managed:  []ManagedItem{{Manager: "radarr/main", Kind: Movie, IDs: IDs{TMDB: 1}, Downloads: []string{"AB", "ab"}}},
-		Torrents: []Torrent{{Server: "qbittorrent/a", Hash: "ab", Seeding: true}, {Server: "qbittorrent/b", Hash: "ab"}},
-	})
-	if got := snapshot.Titles[0].Torrents; len(got) != 2 || !got[0].Seeding {
-		t.Errorf("torrents = %+v, want one of each client", got)
-	}
-}
-
 func TestVotesForEarlierCopy(t *testing.T) {
 	now := time.Now()
 	title := &Title{Kind: Movie, Managed: []ManagedItem{{Manager: "radarr/main", Kind: Movie, IDs: IDs{TMDB: 1}, HasFiles: true, Downloaded: now.AddDate(0, 0, -5)}}}

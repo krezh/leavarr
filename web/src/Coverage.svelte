@@ -26,10 +26,11 @@
       draft.exclude = [];
     }
     if (kind !== "series") draft.returning = "";
-    if (kind === "seasons" || kind === "episodes") {
-      if (draft.absent === "delete_from_server") draft.absent = "";
-      if (draft.seeding === "remove_torrent") draft.seeding = "";
-    }
+    if (
+      (kind === "seasons" || kind === "episodes") &&
+      draft.absent === "delete_from_server"
+    )
+      draft.absent = "";
   }
 
   const same = (a: string) => (b: string) =>

@@ -208,7 +208,6 @@ manager: radarr/main
 grace_period: 60d
 missing_watch_data: skip
 not_in_manager: skip
-still_seeding: ignore
 steps: [delete]
 when: { field: added, is: older_than, value: 1y }
 `

@@ -85,13 +85,12 @@ func (r *Removal) validate(loadEvery string) []string {
 
 // Connections lists the services Leavarr talks to, by kind.
 type Connections struct {
-	Plex        []Connection `yaml:"plex"`
-	Jellyfin    []Connection `yaml:"jellyfin"`
-	Sonarr      []Connection `yaml:"sonarr"`
-	Radarr      []Connection `yaml:"radarr"`
-	Tracearr    []Connection `yaml:"tracearr"`
-	Seerr       []Connection `yaml:"seerr"`
-	QBittorrent []Connection `yaml:"qbittorrent"`
+	Plex     []Connection `yaml:"plex"`
+	Jellyfin []Connection `yaml:"jellyfin"`
+	Sonarr   []Connection `yaml:"sonarr"`
+	Radarr   []Connection `yaml:"radarr"`
+	Tracearr []Connection `yaml:"tracearr"`
+	Seerr    []Connection `yaml:"seerr"`
 }
 
 // Connection is one service. Its name is unique within its kind.
@@ -123,7 +122,6 @@ func (c *Connections) All() []NamedConnection {
 		{"radarr", c.Radarr},
 		{"tracearr", c.Tracearr},
 		{"seerr", c.Seerr},
-		{"qbittorrent", c.QBittorrent},
 	} {
 		for _, connection := range kind.list {
 			all = append(all, NamedConnection{kind.name, connection})

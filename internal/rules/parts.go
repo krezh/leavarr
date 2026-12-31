@@ -298,7 +298,7 @@ func (r *Rule) Due(title *media.Title, snapshot *media.Snapshot, now time.Time) 
 		if !match.Ready {
 			return match, nil
 		}
-		return match, r.plan(v, kept, snapshot)
+		return match, r.plan(v, kept)
 	}
 	ready := match.going(true)
 	// A file waits until every episode in it is due.

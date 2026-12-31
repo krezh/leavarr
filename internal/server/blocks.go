@@ -62,6 +62,6 @@ func (s *server) blocks(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{
 		"servers": servers, "managers": managers, "groups": names,
-		"fields": rules.Fields(), "steps": steps, "torrents": has["qbittorrent"],
+		"fields": rules.Fields(), "steps": steps,
 	})
 }

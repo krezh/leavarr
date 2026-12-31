@@ -40,9 +40,6 @@ var fieldHelp = map[string]string{
 	"request_date":          "When it was last requested. Empty if nobody has.",
 	"voted_by":              "Everyone who voted to remove it.",
 	"votes":                 "How many people voted to remove it.",
-	"seeding":               "Whether any of its torrents still seeds.",
-	"seed_time":             "How many days its torrents have seeded, by the one with the least.",
-	"ratio":                 "The ratio of its torrents, by the lowest.",
 }
 
 var comparisonHelp = map[string]string{
@@ -176,15 +173,13 @@ func ruleSchema() Schema {
 			[2]string{"skip", "The title stays."}, [2]string{"count_as_unwatched", "It counts as never watched."}),
 		"not_in_manager": ChoiceSchema("What happens to a title that isn't in the manager.",
 			[2]string{"skip", "The title stays."}, [2]string{"delete_from_server", "The media server deletes it."}),
-		"still_seeding": ChoiceSchema("What happens while a torrent of the title still seeds.",
-			[2]string{"wait", "The title stays until it is done."}, [2]string{"remove_torrent", "The torrent is removed too."}, [2]string{"ignore", "The torrent stays as it is."}),
 		"returning_series": ChoiceSchema("What happens to a series that gets more episodes. Only for series.",
 			[2]string{"wait", "The series stays."}, [2]string{"ignore", "It can leave anyway."}),
 		"steps": ListSchema("What happens to a title that leaves.", Schema{"anyOf": []Schema{
 			ChoiceSchema("A step.", explained(plain, stepHelp)...), step,
 		}}),
 		"when": Schema{"description": "Which titles match."},
-	}, "name", "for", "servers", "libraries", "manager", "grace_period", "missing_watch_data", "not_in_manager", "still_seeding", "steps", "when")
+	}, "name", "for", "servers", "libraries", "manager", "grace_period", "missing_watch_data", "not_in_manager", "steps", "when")
 
 	only := func(kind string, then Schema) Schema {
 		return Schema{"if": Schema{"properties": Schema{"for": Schema{"const": kind}}, "required": []string{"for"}}, "then": then}
@@ -220,8 +215,6 @@ func partRuleSchema(what, condition string) Schema {
 		"manager":          PatternSchema("^sonarr/.", "A rule for "+what+" needs a sonarr connection, such as sonarr/main.", "The Sonarr connection that has the series."),
 		"returning_series": false,
 		"not_in_manager":   ChoiceSchema("What happens to a series that isn't in Sonarr.", [2]string{"skip", "The series stays."}),
-		"still_seeding": ChoiceSchema("What happens while a torrent of the series still seeds.",
-			[2]string{"wait", "Everything stays until it is done."}, [2]string{"ignore", "The torrent stays as it is."}),
 		"steps": Schema{"items": Schema{"anyOf": []Schema{
 			ChoiceSchema("A step.", explained(plain, stepHelp)...), {"type": "object", "additionalProperties": false, "properties": valued},
 		}}},

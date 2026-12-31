@@ -98,8 +98,6 @@ var phrases = map[string]struct{ rule, check string }{
 	"votes equals 0":                                  {"nobody voted to remove it", "Nobody voted to remove it"},
 	"monitored equals true":                           {"monitored", "Monitored"},
 	"monitored equals false":                          {"not monitored", "Not monitored"},
-	"seeding equals true":                             {"still seeding", "Still seeding"},
-	"seeding equals false":                            {"not seeding", "Not seeding"},
 }
 
 // id identifies a comparison in phrases.

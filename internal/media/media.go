@@ -105,9 +105,6 @@ type ManagedItem struct {
 	Monitored      bool
 	Status         string
 	Episodes       map[EpisodeKey]bool
-	Downloads      []string
-	// DownloadsUnknown is true if Downloads could miss some.
-	DownloadsUnknown bool `json:",omitempty"`
 	// Files has the file of every episode, also of specials.
 	Files map[EpisodeKey]EpisodeFile
 	// Known has every episode, also those without a file.
@@ -185,22 +182,12 @@ type Play struct {
 	Source, HistoryID string `json:"-"`
 }
 
-// Torrent is a torrent in qBittorrent.
-type Torrent struct {
-	Server   string
-	Hash     string
-	Seeding  bool
-	SeedTime time.Duration
-	Ratio    float64
-}
-
 // Sources is everything loaded from the services.
 type Sources struct {
 	Library  []LibraryItem
 	Managed  []ManagedItem
 	Requests []Request
 	Plays    []Play
-	Torrents []Torrent
 	// Links lists accounts known to belong to the same person.
 	Links []Account
 	// Status tells which accounts were removed.
@@ -217,8 +204,6 @@ type Sources struct {
 	Covered map[string]bool
 	// Libraries has the names of the libraries on each server.
 	Libraries map[string][]string
-	// HasTorrents is true if a torrent client is connected.
-	HasTorrents bool
 }
 
 // Person is someone who requested or watched something.
@@ -273,7 +258,6 @@ type Title struct {
 	Managed  []ManagedItem
 	Requests []TitleRequest
 	Plays    []TitlePlay
-	Torrents []Torrent
 	// Doubles has the media servers with another entry that could be the same
 	// title.
 	Doubles []string `json:",omitempty"`
@@ -297,9 +281,8 @@ type RuleKey struct{ Rule, Key string }
 
 // Snapshot is the combined state of all services at one time.
 type Snapshot struct {
-	Titles      []*Title
-	Covered     map[string]bool
-	HasTorrents bool
+	Titles  []*Title
+	Covered map[string]bool
 	// Libraries has the names of the libraries on each server.
 	Libraries map[string][]string
 	// Groups is set by SetGroups.

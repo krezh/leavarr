@@ -614,32 +614,6 @@ func TestGoneFrom(t *testing.T) {
 	}
 }
 
-// Something else can come from a torrent after the load.
-func TestSharedTorrent(t *testing.T) {
-	for reason, share := range map[string]func(b *bench){
-		"":                          func(*bench) {},
-		"Something else in Radarr":  func(b *bench) { b.services.Import("radarr", 2, "ABCDEF") },
-		"Something else in Sonarr":  func(b *bench) { b.services.Import("sonarr", 5, "ABCDEF") },
-		"torrent in Radarr: /api/v": func(b *bench) { b.services.Fail("radarr GET /api/v3/history") },
-	} {
-		b := newBench(t, plenty, "still_seeding=remove_torrent")
-		b.loader.rules = b.loader.rules[:1]
-		b.cache.kept = []media.Protection{{ID: 1, Keys: []string{"movie/tmdb/101"}, State: media.Approved}}
-		b.afterLoad(func() { share(b) })
-		b.load()
-		if reason == "" {
-			b.expect("qbittorrent POST /api/v2/torrents/delete deleteFiles=true&hashes=abcdef", "radarr DELETE /api/v3/movie/3?deleteFiles=true")
-			continue
-		}
-		b.expect()
-		if strings.HasPrefix(reason, "Something") {
-			b.skippedFor(reason)
-		} else if len(b.store.list) != 1 || !strings.Contains(b.store.list[0].Error, reason) {
-			t.Errorf("removals = %+v", b.store.list)
-		}
-	}
-}
-
 // Someone can start watching while the lock is checked, if that takes long.
 func TestSlowLock(t *testing.T) {
 	b := newBench(t, plenty)
@@ -692,117 +666,7 @@ func TestClearOldVotes(t *testing.T) {
 	}
 }
 
-// A torrent can start to seed again, or a title can get another one.
-func TestTorrentsChange(t *testing.T) {
-	const stopped, seeding = `[{"hash":"abcdef","state":"stoppedUP"}]`, `[{"hash":"abcdef","state":"stalledUP"}]`
-	for name, tt := range map[string]struct {
-		change  func(b *bench)
-		skipped string
-	}{
-		"nothing":       {func(*bench) {}, ""},
-		"seeds again":   {func(b *bench) { b.services.Torrents(seeding) }, "torrents have changed"},
-		"another state": {func(b *bench) { b.services.Torrents(`[{"hash":"abcdef","state":"stoppedUP","ratio":3}]`) }, ""},
-		"downloaded again": {func(b *bench) {
-			b.services.Import("radarr", 3, "FEDCBA")
-			b.services.Torrents(`[{"hash":"abcdef","state":"stoppedUP"},{"hash":"fedcba","state":"uploading"}]`)
-		}, "torrents have changed"},
-	} {
-		b := newBench(t, plenty, "steps=delete")
-		b.loader.rules = b.loader.rules[:1]
-		b.services.Torrents(stopped)
-		b.cache.kept = []media.Protection{{ID: 1, Keys: []string{"movie/tmdb/101"}, State: media.Approved}}
-		b.store.paused = true
-		b.load()
-		b.expire()
-		b.store.paused = false
-		b.afterLoad(func() { tt.change(b) })
-		b.load()
-		if tt.skipped == "" {
-			b.expect("radarr DELETE /api/v3/movie/3?deleteFiles=true")
-			continue
-		}
-		t.Log(name)
-		b.expect()
-		b.skippedFor(tt.skipped)
-	}
-}
-
-// The torrents that Leavarr removed itself, for example from the first of two
-// clients, are no change. The time that has passed isn't one either.
-func TestOwnTorrentsRemoved(t *testing.T) {
-	b := newBench(t, plenty, "still_seeding=remove_torrent")
-	b.store.paused = true
-	b.load()
-	snapshot := b.loader.State().Snapshot
-	due, ok := b.remover.dueTitle(snapshot.Titles[slices.Index(b.names(), "Seeding Movie")], snapshot, nil, time.Now())
-	if !ok || due.plan.Actions[0].Kind != rules.RemoveTorrent {
-		t.Fatalf("due = %+v", due)
-	}
-	check := func(done int, want string) {
-		t.Helper()
-		if reason, err := b.remover.check(t.Context(), due, due.plan.Actions[done:], done, false); err != nil || reason != want {
-			t.Errorf("reason = %q, %v, want %q", reason, err, want)
-		}
-	}
-	const changed = "Its torrents have changed since the last load"
-	check(0, "")
-	b.services.Torrents("[]")
-	check(0, changed)
-	check(1, "")
-	// The rest is still checked, so a new torrent counts.
-	b.services.Import("radarr", 3, "FEDCBA")
-	b.services.Torrents(`[{"hash":"fedcba","state":"uploading"}]`)
-	check(1, changed)
-	// So does the removed one if it is back and seeds.
-	rule := rules.RuleOf(b.loader.rules, due.Match)
-	when := rule.When
-	due.Title.Torrents[0].Seeding = false
-	rule.When = &rules.Condition{All: []rules.Condition{*when, {Field: "seeding", Is: "equals", Value: false}}}
-	b.services.Torrents("[]")
-	check(1, "")
-	b.services.Torrents(`[{"hash":"abcdef","state":"stoppedUP"}]`)
-	check(1, "")
-	b.services.Torrents(`[{"hash":"abcdef","state":"uploading"}]`)
-	check(1, changed)
-	rule.When = when
-	b.services.Torrents("")
-	due.at = due.at.AddDate(0, 0, -80)
-	check(0, changed)
-}
-
-// While Leavarr removes the torrent from the first client, the one in the second
-// client can start to seed again.
-func TestSecondTorrentSeedsAgain(t *testing.T) {
-	b := newBench(t, plenty, "still_seeding=remove_torrent")
-	b.store.paused = true
-	b.load()
-	snapshot := b.loader.State().Snapshot
-	title := snapshot.Titles[slices.Index(b.names(), "Seeding Movie")]
-	due, ok := b.remover.dueTitle(title, snapshot, nil, time.Now())
-	if !ok || due.plan.Actions[0].Kind != rules.RemoveTorrent {
-		t.Fatalf("due = %+v", due)
-	}
-	rule := rules.RuleOf(b.loader.rules, due.Match)
-	first := title.Torrents[0]
-	first.Seeding = false
-	second := first
-	first.Server, second.Hash = "qbittorrent/first", "fedcba"
-	title.Managed[0].Downloads = append(title.Managed[0].Downloads, "FEDCBA")
-	title.Torrents = []media.Torrent{first, second}
-	rule.When = &rules.Condition{All: []rules.Condition{*rule.When, {Field: "seeding", Is: "equals", Value: false}}}
-	if due, ok = b.remover.dueTitle(title, snapshot, nil, time.Now()); !ok || len(due.plan.Actions) != 3 {
-		t.Fatalf("due = %+v", due)
-	}
-	b.services.Import("radarr", 3, "FEDCBA")
-	for state, want := range map[string]string{"stoppedUP": "", "uploading": "Its torrents have changed since the last load"} {
-		b.services.Torrents(`[{"hash":"fedcba","state":"` + state + `"}]`)
-		if reason, err := b.remover.sameTorrents(t.Context(), due, due.plan.Actions[:1]); err != nil || reason != want {
-			t.Errorf("%s: reason = %q, %v, want %q", state, reason, err, want)
-		}
-	}
-}
-
-// Another Radarr can get the movie after the load, and still seed it.
+// Another Radarr can get the movie after the load.
 func TestNewCopyInOtherManager(t *testing.T) {
 	b := newBench(t, plenty)
 	b.loader.rules = b.loader.rules[:1]
@@ -833,7 +697,7 @@ func TestOtherManagerLosesFile(t *testing.T) {
 		other := managed[0]
 		change(&other)
 		title.Managed = append(slices.Clone(managed), other)
-		if reason, err := b.remover.check(t.Context(), due, nil, 0, false); err != nil || reason != "Its files have changed since the last load" {
+		if reason, err := b.remover.check(t.Context(), due, 0, false); err != nil || reason != "Its files have changed since the last load" {
 			t.Errorf("%s: reason = %q, %v", name, reason, err)
 		}
 	}

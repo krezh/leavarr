@@ -26,7 +26,6 @@ const partRules = `rules:
     grace_period: 30d
     missing_watch_data: skip
     not_in_manager: skip
-    still_seeding: ignore
     steps: [delete]
     when: { field: newer_seasons, is: more_than, value: 0 }
   - name: Old episodes
@@ -37,7 +36,6 @@ const partRules = `rules:
     grace_period: 30d
     missing_watch_data: skip
     not_in_manager: skip
-    still_seeding: ignore
     steps: [delete]
     when: { field: newer_episodes, is: more_than, value: 2 }
 `

@@ -92,7 +92,7 @@ type iconBench struct {
 // newIconBench has a movie on Plex and one on both servers that leave within 30
 // days. Both servers show blue posters.
 func newIconBench(t *testing.T) *iconBench {
-	b := &iconBench{newBench(t, plenty, "steps=show_time_left", "still_seeding=ignore"), plainPoster(t, color.RGBA{0, 0, 255, 255}), plainPoster(t, color.RGBA{0, 255, 0, 255})}
+	b := &iconBench{newBench(t, plenty, "steps=show_time_left"), plainPoster(t, color.RGBA{0, 0, 255, 255}), plainPoster(t, color.RGBA{0, 255, 0, 255})}
 	b.loader.rules = b.loader.rules[:1]
 	b.loader.rules[0].When = &rules.Condition{Field: "added", Is: "older_than", Value: anyOld}
 	b.services.SetPoster(seen, agent, false, b.blue)

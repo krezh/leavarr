@@ -150,10 +150,9 @@ func TestAPI(t *testing.T) {
 		Groups   []string
 		Fields   map[string]rules.Field
 		Steps    map[string][]string
-		Torrents bool
 	}
 	read(send("GET", "/api/rules/blocks", "", "same-origin"), &blocks)
-	if len(blocks.Servers) != 2 || !slices.Equal(blocks.Servers[0].Movies, []string{"Elsewhere", "Movies"}) || len(blocks.Servers[0].Series) != 0 || len(blocks.Managers) != 2 || len(blocks.Groups) != 2 || !blocks.Torrents {
+	if len(blocks.Servers) != 2 || !slices.Equal(blocks.Servers[0].Movies, []string{"Elsewhere", "Movies"}) || len(blocks.Servers[0].Series) != 0 || len(blocks.Managers) != 2 || len(blocks.Groups) != 2 {
 		t.Errorf("blocks = %+v", blocks)
 	}
 	if got := blocks.Fields["downloaded"]; got.Type != "date" || !slices.Equal(got.For, []string{"movies", "episodes"}) {

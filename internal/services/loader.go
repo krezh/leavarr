@@ -29,7 +29,6 @@ type part struct {
 	libraries []string
 	managed   []media.ManagedItem
 	requests  []media.Request
-	torrents  []media.Torrent
 	links     []media.Account
 	status    []media.AccountStatus
 	watch     []watchSource
@@ -46,13 +45,12 @@ type watchSource struct {
 type loadFunc func(context.Context, string, config.Connection, env) (*part, error)
 
 var loaders = map[string]loadFunc{
-	"plex":        loadPlex,
-	"jellyfin":    loadJellyfin,
-	"sonarr":      loadSonarr,
-	"radarr":      loadRadarr,
-	"tracearr":    loadTracearr,
-	"seerr":       loadSeerr,
-	"qbittorrent": loadQBittorrent,
+	"plex":     loadPlex,
+	"jellyfin": loadJellyfin,
+	"sonarr":   loadSonarr,
+	"radarr":   loadRadarr,
+	"tracearr": loadTracearr,
+	"seerr":    loadSeerr,
 }
 
 // Status is the state of one connection.
@@ -509,7 +507,6 @@ func (l *Loader) fetch(ctx context.Context, parts []*part) map[int]error {
 	}
 	l.mu.Unlock()
 
-	torrents := slices.ContainsFunc(l.connections, func(c config.NamedConnection) bool { return c.Kind == "qbittorrent" })
 	errs := make([]error, len(l.connections))
 	var group sync.WaitGroup
 	for i, connection := range l.connections {
@@ -520,7 +517,7 @@ func (l *Loader) fetch(ctx context.Context, parts []*part) map[int]error {
 			name := connection.FullName()
 			parts[i], errs[i] = loaders[connection.Kind](ctx, name, connection.Connection, env{l.cache, func(views int) {
 				l.report(i, func(p *Progress) { p.Views = views })
-			}, torrents})
+			}})
 			l.report(i, func(p *Progress) { p.Done = true })
 			if errs[i] != nil {
 				parts[i] = nil
@@ -638,7 +635,6 @@ func (p *part) summary() string {
 		{len(p.library), "title", "titles in " + strings.Join(p.libraries, ", ")},
 		{len(p.managed), managed, strings.TrimSuffix(managed, "s") + "s"},
 		{len(p.requests), "request", "requests"},
-		{len(p.torrents), "torrent", "torrents"},
 		{plays, "view", "views"},
 	} {
 		if count.n == 1 {
@@ -665,9 +661,6 @@ func combine(connections []config.NamedConnection, parts []*part) (media.Sources
 	warnings := map[int][]string{}
 	src := media.Sources{Covered: map[string]bool{}, Libraries: map[string][]string{}}
 	for i, p := range parts {
-		if connections[i].Kind == "qbittorrent" {
-			src.HasTorrents = true
-		}
 		if p == nil {
 			continue
 		}
@@ -676,7 +669,6 @@ func combine(connections []config.NamedConnection, parts []*part) (media.Sources
 		src.Libraries[connections[i].FullName()] = p.libraries
 		src.Managed = append(src.Managed, p.managed...)
 		src.Requests = append(src.Requests, p.requests...)
-		src.Torrents = append(src.Torrents, p.torrents...)
 		src.Links = append(src.Links, p.links...)
 		src.Status = append(src.Status, p.status...)
 		for _, source := range p.watch {

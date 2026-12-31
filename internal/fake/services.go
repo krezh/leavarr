@@ -27,10 +27,6 @@ type Services struct {
 	// failing is what can't be read.
 	failing string
 	busy    string
-	// imports has what else a manager imported, by its name.
-	imports map[string][]map[string]any
-	// torrents is what qBittorrent lists instead, if that was changed.
-	torrents string
 
 	files map[string]bool
 	tags  []map[string]any
@@ -195,38 +191,6 @@ func (s *Services) Fail(request string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.failing = request
-}
-
-// Import makes a manager get files of a title from a torrent.
-func (s *Services) Import(name string, id int, download string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.imports == nil {
-		s.imports = map[string][]map[string]any{}
-	}
-	s.imports[name] = append(s.imports[name], map[string]any{"id": 100 + len(s.imports[name]), "movieId": id, "downloadId": download})
-}
-
-// history returns the imports that a manager has.
-func (s *Services) history(name string, has func(record map[string]any) bool) []map[string]any {
-	var page struct{ Records []map[string]any }
-	if err := json.Unmarshal([]byte(s.services[name].routes["/api/v3/history"].first), &page); err != nil {
-		panic(err)
-	}
-	records := []map[string]any{}
-	for _, record := range slices.Concat(page.Records, s.imports[name]) {
-		if has(record) {
-			records = append(records, record)
-		}
-	}
-	return records
-}
-
-// Torrents changes what qBittorrent lists.
-func (s *Services) Torrents(list string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.torrents = list
 }
 
 // Confuse makes changes that start with this text happen, but answers them with
@@ -531,14 +495,6 @@ func (s *Services) current(name, path string, query url.Values) (any, bool) {
 		return list[index], true
 	}
 	switch at := name + path; {
-	case strings.HasSuffix(at, "arr/api/v3/history") && query.Has("downloadId"):
-		records := s.history(name, func(record map[string]any) bool { return record["downloadId"] == query.Get("downloadId") })
-		return map[string]any{"totalRecords": len(records), "records": records}, true
-	case strings.HasSuffix(at, "arr/api/v3/history/movie") || strings.HasSuffix(at, "arr/api/v3/history/series"):
-		id := query.Get("movieId") + query.Get("seriesId")
-		return s.history(name, func(record map[string]any) bool { return fmt.Sprint(record["movieId"]) == id }), true
-	case at == "qbittorrent/api/v2/torrents/info" && s.torrents != "":
-		return json.RawMessage(s.torrents), true
 	case strings.HasSuffix(at, "arr/api/v3/tag"):
 		return append(s.list(name, "/api/v3/tag"), s.tags...), true
 	case strings.HasPrefix(at, "seerr/api/v1/movie/") || strings.HasPrefix(at, "seerr/api/v1/tv/"):
@@ -752,7 +708,6 @@ func (s *Services) change(w http.ResponseWriter, r *http.Request, name, path str
 		for _, id := range body["episodeFileIds"].([]any) {
 			s.files[fmt.Sprint(name, " ", id)] = true
 		}
-	case at+path == "qbittorrent POST /api/v2/torrents/delete" && r.Header.Get("Content-Type") == "application/x-www-form-urlencoded":
 	case number && at+parent == "plex DELETE /library/metadata":
 		s.deleted[name+" "+last] = true
 	case at+parent == "jellyfin DELETE /Items":

@@ -7,7 +7,7 @@ import "strings"
 func Config(base, keyFile string) string {
 	var b strings.Builder
 	b.WriteString("database:\n  url: { env: LEAVARR_TEST_DATABASE_URL }\nconnections:\n")
-	for _, kind := range []string{"plex", "jellyfin", "sonarr", "radarr", "tracearr", "seerr", "qbittorrent"} {
+	for _, kind := range []string{"plex", "jellyfin", "sonarr", "radarr", "tracearr", "seerr"} {
 		b.WriteString("  " + kind + ":\n    - name: main\n      url: " + base + "/" + kind + "\n      api_key: { file: " + keyFile + " }\n")
 	}
 	return b.String() + Rules
@@ -23,7 +23,6 @@ const Rules = `rules:
     grace_period: 60d
     missing_watch_data: skip
     not_in_manager: skip
-    still_seeding: wait
     steps: [delete]
     when:
       any:
@@ -47,7 +46,6 @@ const Rules = `rules:
     grace_period: 60d
     missing_watch_data: skip
     not_in_manager: skip
-    still_seeding: wait
     returning_series: wait
     steps: [delete]
     when:

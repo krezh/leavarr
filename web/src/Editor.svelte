@@ -89,19 +89,6 @@
     draft.ways.length > 1 ? outcome?.ways[way] : outcome?.titles;
 
   type Options = [string, string][];
-  const seeding = $derived(
-    (
-      [
-        ["wait", "It stays until that is done"],
-        ["remove_torrent", "The torrent is removed too"],
-        ["ignore", "The torrent stays as it is"],
-      ] as Options
-    ).filter(
-      ([id]) =>
-        id === "ignore" ||
-        (blocks.torrents && !(parts && id === "remove_torrent")),
-    ),
-  );
   const absent = $derived<Options>([
     ["skip", "It stays"],
     ...(parts
@@ -115,7 +102,7 @@
 <svelte:document ondragover={board.over} ondrop={board.drop} />
 
 {#snippet special(
-  key: "missing" | "absent" | "seeding" | "returning",
+  key: "missing" | "absent" | "returning",
   label: string,
   options: Options,
 )}
@@ -235,7 +222,6 @@
             ["count_as_unwatched", "It counts as never watched"],
           ])}
           {@render special("absent", `Not in ${manager}`, absent)}
-          {@render special("seeding", "A torrent still seeds", seeding)}
           {#if draft.for === "series"}
             {@render special("returning", "More episodes are coming", [
               ["wait", "It stays"],

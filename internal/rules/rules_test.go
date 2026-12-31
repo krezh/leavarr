@@ -26,14 +26,7 @@ func parseRules(data []byte, connections []string) ([]rules.Rule, error) {
 	return section.Rules, nil
 }
 
-var connections = []string{"plex/main", "radarr/main", "sonarr/main", "jellyfin/main", "qbittorrent/main", "seerr/main"}
-
-func TestSeedingNeedsQBittorrent(t *testing.T) {
-	_, err := parseRules([]byte(fake.Rules), connections[:4])
-	if err == nil || !strings.Contains(err.Error(), "without a qbittorrent connection") {
-		t.Errorf("err = %v", err)
-	}
-}
+var connections = []string{"plex/main", "radarr/main", "sonarr/main", "jellyfin/main", "seerr/main"}
 
 const settings = `rules:
   - name: Test
@@ -44,7 +37,6 @@ const settings = `rules:
     grace_period: 1mo
     missing_watch_data: skip
     not_in_manager: skip
-    still_seeding: ignore
     steps: [delete]
     when: `
 
@@ -128,7 +120,6 @@ func TestConditions(t *testing.T) {
 		"{ field: quality_profile, is: equals, value: hd }":                                                     rules.Yes,
 		"{ field: quality_profile, is: not_equals, value: hd }":                                                 rules.No,
 		"{ field: rating, is: less_than, value: 5 }":                                                            rules.Unknown,
-		"{ field: seeding, is: equals, value: false }":                                                          rules.Unknown,
 		"{ not: { field: rating, is: less_than, value: 5 } }":                                                   rules.Unknown,
 		"{ not: { field: monitored, is: equals, value: true } }":                                                rules.No,
 		"{ any: [{ field: rating, is: less_than, value: 5 }, { field: requested, is: equals, value: true }] }":  rules.Yes,

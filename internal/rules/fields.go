@@ -65,7 +65,6 @@ type view struct {
 	guessing bool
 
 	groups       map[string][]media.Person
-	hasTorrents  bool
 	watchUnsure  bool
 	knownLibrary bool
 	// elsewhere is another manager that has the title.
@@ -93,9 +92,6 @@ var partFields = map[string][]media.Kind{
 	"last_episode_added":    {media.Series, seasonKind},
 	"series_status":         {media.Series, seasonKind, episodeKind},
 }
-
-// torrentFields are those that depend on the torrents of a title.
-var torrentFields = []string{"seeding", "seed_time", "ratio"}
 
 // requestFields are those that depend on the requests of a title.
 var requestFields = []string{"requested", "requested_by", "request_date"}
@@ -442,16 +438,6 @@ var fields = map[string]field{
 	"votes": {numberType, "", false, func(v *view) value {
 		return value{number: float64(len(v.title.Voters()))}
 	}},
-
-	"seeding": {boolType, "", false, torrents(func(list []media.Torrent) value {
-		return value{yes: slices.ContainsFunc(list, func(t media.Torrent) bool { return t.Seeding })}
-	})},
-	"seed_time": {numberType, "", false, torrents(func(list []media.Torrent) value {
-		return leastOf(list, func(t media.Torrent) float64 { return t.SeedTime.Hours() / 24 })
-	})},
-	"ratio": {numberType, "", false, torrents(func(list []media.Torrent) value {
-		return leastOf(list, func(t media.Torrent) float64 { return t.Ratio })
-	})},
 }
 
 func lastPlay(plays []media.TitlePlay) time.Time {
@@ -471,26 +457,6 @@ func managed(get func(*media.ManagedItem) value) func(*view) value {
 		}
 		return get(v.managed)
 	}
-}
-
-func torrents(get func([]media.Torrent) value) func(*view) value {
-	return func(v *view) value {
-		if !v.hasTorrents || v.torrentsUnknown() {
-			return unknownValue
-		}
-		return get(v.title.Torrents)
-	}
-}
-
-func leastOf(list []media.Torrent, get func(media.Torrent) float64) value {
-	if len(list) == 0 {
-		return value{empty: true}
-	}
-	least := get(list[0])
-	for _, torrent := range list[1:] {
-		least = min(least, get(torrent))
-	}
-	return value{number: least}
 }
 
 func (v *view) size() int64 {

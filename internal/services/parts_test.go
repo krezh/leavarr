@@ -17,7 +17,7 @@ import (
 // matches. Its grace period is 60 days, and nothing is due yet.
 func newPartBench(t *testing.T, limit Limit, kind, steps string) *bench {
 	t.Helper()
-	b := newBench(t, limit, "steps="+steps, "still_seeding=ignore")
+	b := newBench(t, limit, "steps="+steps)
 	b.loader.rules = b.loader.rules[1:]
 	rule := &b.loader.rules[0]
 	rule.For, rule.ReturningSeries = kind, ""
@@ -137,7 +137,7 @@ func TestNotifySeasons(t *testing.T) {
 	b, _ := newNotified(t, plenty)
 	b.loader.rules = b.loader.rules[1:]
 	rule := &b.loader.rules[0]
-	rule.For, rule.ReturningSeries, rule.StillSeeding = "seasons", "", "ignore"
+	rule.For, rule.ReturningSeries = "seasons", ""
 	rule.When = &rules.Condition{Field: "monitored", Is: "equals", Value: true}
 	b.load()
 	b.message("discord", 0)

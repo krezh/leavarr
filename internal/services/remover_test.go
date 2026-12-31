@@ -2,17 +2,11 @@ package services
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
-	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -127,10 +121,15 @@ type bench struct {
 }
 
 // newBench has loaded everything, and the grace period of every title is over.
+// Unseen Movie, which has a label, only leaves with the edit "unseen=leaves".
 func newBench(t *testing.T, limit Limit, edits ...string) *bench {
 	t.Helper()
 	b := &bench{T: t, services: fake.New(), cache: newMemory(), store: &removals{}}
 	_, b.loader = newLoader(t, b.services, fake.Key, b.cache)
+	if !slices.Contains(edits, "unseen=leaves") {
+		never := &b.loader.rules[0].When.Any[3]
+		never.All = append(never.All, rules.Condition{Field: "labels", Is: "empty"})
+	}
 	for i := range b.loader.rules {
 		rule := &b.loader.rules[i]
 		for _, edit := range edits {
@@ -141,8 +140,6 @@ func newBench(t *testing.T, limit Limit, edits ...string) *bench {
 					name, value, _ := strings.Cut(step, ":")
 					rule.Steps = append(rule.Steps, rules.RuleStep{Name: name, Value: value})
 				}
-			case "still_seeding":
-				rule.StillSeeding = value
 			case "not_in_manager":
 				rule.NotInManager = value
 			}
@@ -197,7 +194,7 @@ func (b *bench) names() []string {
 var plenty = Limit{Titles: 10, Size: 1e12}
 
 func TestRemove(t *testing.T) {
-	b := newBench(t, plenty, "steps=remove_from_seerr,delete,add_import_exclusion", "still_seeding=remove_torrent", "not_in_manager=delete_from_server")
+	b := newBench(t, plenty, "steps=remove_from_seerr,delete,add_import_exclusion", "unseen=leaves", "not_in_manager=delete_from_server")
 	b.cache.votes = []media.Vote{{Keys: []string{"series/tvdb/200"}, Account: "a", At: time.Now()}, {Keys: []string{"movie/tmdb/100"}, Account: "a"}}
 	b.load()
 	if got := strings.Join(b.services.Changes(), "\n"); strings.Contains(got, "seerr DELETE") || len(b.cache.votes) != 2 || slices.Contains(b.names(), "Some Show") {
@@ -221,9 +218,6 @@ func TestRemove(t *testing.T) {
 	}
 	if slices.Contains(order, -1) || !slices.IsSorted(order) {
 		t.Errorf("order = %v", order)
-	}
-	if last("qbittorrent POST /api/v2/torrents/delete deleteFiles=true&hashes=") < 0 {
-		t.Error("the torrent stays")
 	}
 	if len(b.cache.votes) != 1 || slices.Contains(b.names(), "Some Show") {
 		t.Errorf("votes = %v, titles = %v", b.cache.votes, b.names())
@@ -322,7 +316,7 @@ func TestRemovePart(t *testing.T) {
 }
 
 func TestRemoveApproved(t *testing.T) {
-	b := newBench(t, Limit{Titles: 1, Size: 1e12}, "still_seeding=ignore")
+	b := newBench(t, Limit{Titles: 1, Size: 1e12}, "unseen=leaves")
 	b.load()
 	b.expect()
 	status, err := b.remover.Status(t.Context())
@@ -473,174 +467,6 @@ func TestSizeIfKnown(t *testing.T) {
 	}
 }
 
-// Without a torrent client, the managers don't have to list their history, and
-// everything else is the same.
-func TestHistoryOnlyForTorrents(t *testing.T) {
-	load := func(client bool) (titles []*media.Title, history int64) {
-		var requests atomic.Int64
-		handler := fake.Handler()
-		cfg, loader := newLoader(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/api/v3/history") {
-				requests.Add(1)
-			}
-			handler.ServeHTTP(w, r)
-		}), fake.Key, newMemory())
-		if !client {
-			loader = NewLoader(slices.DeleteFunc(cfg.Connections.All(), func(c config.NamedConnection) bool { return c.Kind == "qbittorrent" }), cfg.Rules, newMemory())
-		}
-		loader.Load(t.Context())
-		state := loader.State()
-		if failed := state.Failed(); len(failed) > 0 {
-			t.Fatalf("failed: %+v", failed)
-		}
-		return state.Snapshot.Titles, requests.Load()
-	}
-	with, asked := load(true)
-	without, unasked := load(false)
-	if asked == 0 || unasked != 0 {
-		t.Errorf("asked for the history %d times with a client and %d times without", asked, unasked)
-	}
-	if len(with) == 0 || len(with) != len(without) {
-		t.Fatalf("%d titles with a client, %d without", len(with), len(without))
-	}
-	for i, title := range with {
-		if len(without[i].Torrents) > 0 {
-			t.Errorf("%s has torrents without a client", title.Name)
-		}
-		for j := range title.Managed {
-			item, other := title.Managed[j], without[i].Managed[j]
-			if other.DownloadsUnknown || other.Downloads != nil {
-				t.Errorf("%s has downloads: %+v", title.Name, other)
-			}
-			item.Downloads = nil
-			if !reflect.DeepEqual(item, other) {
-				t.Errorf("%s = %+v, want %+v", title.Name, other, item)
-			}
-		}
-	}
-}
-
-// A history that ends too early could hide that a torrent is shared.
-func TestShortHistory(t *testing.T) {
-	const one, two, three = `{"id":1,"movieId":1,"downloadId":"a"}`, `{"id":2,"movieId":1,"downloadId":"b"}`, `{"id":3,"movieId":1,"downloadId":"c"}`
-	const none = `{"totalRecords":3,"records":[]}`
-	const four = `{"id":4,"movieId":1,"downloadId":"d"}`
-	// What comes before the second page, when that is asked for again.
-	before := map[string]string{"ends too early": two, "short pages": one, "history changed": three}
-	for want, pages := range map[string][]string{
-		"history changed": {`{"totalRecords":3,"records":[` + one + `,` + two + `]}`, `{"totalRecords":3,"records":[` + four + `]}`},
-		"too early":       {`{"totalRecords":1500,"records":[]}`},
-		"ends too early":  {`{"totalRecords":3,"records":[` + one + `,` + two + `]}`, `{"totalRecords":3,"records":[` + two + `]}`, none},
-		"short pages":     {`{"totalRecords":3,"records":[` + one + `]}`, `{"totalRecords":3,"records":[` + two + `,` + three + `]}`},
-		"became shorter":  {`{"totalRecords":3,"records":[` + one + `]}`, `{"totalRecords":2,"records":[` + one + `]}`},
-	} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.URL.Path {
-			case "/api/v3/history":
-				if r.URL.Query().Get("pageSize") == "1" {
-					_, _ = w.Write([]byte(`{"totalRecords":3,"records":[` + before[want] + `]}`))
-					return
-				}
-				page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-				_, _ = w.Write([]byte(pages[min(page, len(pages))-1]))
-			case "/api/v3/system/status":
-				_, _ = w.Write([]byte(`{}`))
-			default:
-				_, _ = w.Write([]byte(`[]`))
-			}
-		}))
-		c := &client{base: server.URL, http: newHTTP()}
-		info, err := c.arrInfo(t.Context(), true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Everything else still loads, but what the torrents are for isn't known.
-		item := (&arrCommon{ID: 1}).item("radarr/main", media.Movie, info)
-		if want == "short pages" {
-			if info.unknown != nil || item.DownloadsUnknown || len(item.Downloads) != 3 || len(info.warnings()) != 0 {
-				t.Errorf("info = %+v", info)
-			}
-		} else if info.unknown == nil || !strings.Contains(info.unknown.Error(), want) || !item.DownloadsUnknown || len(info.warnings()) != 1 {
-			t.Errorf("unknown = %v, want %q", info.unknown, want)
-		}
-		server.Close()
-	}
-}
-
-// Imports of the same time can come in another order for every page. No page size
-// must miss one, and an import since the page loaded counts too.
-func TestHistoryOrder(t *testing.T) {
-	const total = 1500
-	for name, tt := range map[string]struct {
-		// swapped has the page sizes with which two imports change places.
-		swapped []int
-		// grown is how many more there are when the boundary is checked.
-		grown int
-		want  bool
-	}{
-		"at the boundary": {[]int{1}, 0, false},
-		"in one size":     {[]int{1000}, 0, true},
-		"in every size":   {[]int{1000, 997, 991}, 0, false},
-		"new import":      {nil, 1, false},
-	} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/api/v3/history" {
-				_, _ = w.Write([]byte(map[bool]string{true: `{}`, false: `[]`}[r.URL.Path == "/api/v3/system/status"]))
-				return
-			}
-			page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-			size, _ := strconv.Atoi(r.URL.Query().Get("pageSize"))
-			records, count := []string{}, total
-			if size == 1 {
-				count += tt.grown
-			}
-			for at := (page - 1) * size; at < min(page*size, total); at++ {
-				id := at
-				// The last one before a page comes again as the first one on it.
-				if slices.Contains(tt.swapped, size) && size > 1 && at > 0 && at%size == 0 {
-					id = at - 1
-				}
-				if slices.Contains(tt.swapped, size) && size == 1 {
-					id = at + 1
-				}
-				records = append(records, fmt.Sprintf(`{"id":%d,"movieId":1,"downloadId":"%d"}`, id+1, id))
-			}
-			_, _ = fmt.Fprintf(w, `{"totalRecords":%d,"records":[%s]}`, count, strings.Join(records, ","))
-		}))
-		c := &client{base: server.URL, http: newHTTP()}
-		records, err := c.allImports(t.Context(), "")
-		if (err == nil) != tt.want || (tt.want && len(records) != total) {
-			t.Errorf("%s: %d, %v", name, len(records), err)
-		}
-		server.Close()
-	}
-}
-
-// If two imports are deleted and two others arrive, the total is the same.
-func TestHistoryMoves(t *testing.T) {
-	ids, asked := []int{1, 2, 3, 4}, 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if asked++; asked == 2 {
-			ids = []int{3, 4, 5, 6}
-		}
-		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-		size, _ := strconv.Atoi(r.URL.Query().Get("pageSize"))
-		var records []string
-		for at := (page - 1) * size; at < min(page*size, len(ids)); at++ {
-			records = append(records, fmt.Sprintf(`{"id":%d}`, ids[at]))
-		}
-		_, _ = fmt.Fprintf(w, `{"totalRecords":%d,"records":[%s]}`, len(ids), strings.Join(records, ","))
-	}))
-	defer server.Close()
-	c := &client{base: server.URL, http: newHTTP()}
-	if list, err := c.importsBy(t.Context(), 2, ""); !errors.Is(err, errHistory) {
-		t.Errorf("list = %+v, %v", list, err)
-	}
-	if list, err := c.importsBy(t.Context(), 2, ""); err != nil || len(list) != 4 {
-		t.Errorf("the second time: %+v, %v", list, err)
-	}
-}
-
 // A rule that deletes nothing does its steps once.
 func TestRemoveOnce(t *testing.T) {
 	b := newBench(t, plenty, "steps=add_tag:old")
@@ -677,7 +503,7 @@ func TestProfileAndTag(t *testing.T) {
 }
 
 func TestCollection(t *testing.T) {
-	b := newBench(t, plenty, "steps=add_to_collection:Leaving soon,delete", "still_seeding=ignore")
+	b := newBench(t, plenty, "steps=add_to_collection:Leaving soon,delete", "unseen=leaves")
 	b.loader.rules = b.loader.rules[:1]
 	b.store.paused = true
 	// Someone else put this one there, so it stays.
@@ -834,7 +660,7 @@ func TestCollectionUnknown(t *testing.T) {
 // If someone took a title out of a collection, it isn't there because of Leavarr
 // any more, also if adding it again fails.
 func TestCollectionTakenOut(t *testing.T) {
-	b := newBench(t, plenty, "steps=add_to_collection:Leaving soon", "still_seeding=ignore")
+	b := newBench(t, plenty, "steps=add_to_collection:Leaving soon", "unseen=leaves")
 	b.loader.rules = b.loader.rules[:1]
 	b.store.collected = inCollection(collection{server: "plex/main", name: "Leaving soon"}, "91", "11")
 	b.services.Break("plex POST /library/collections")
@@ -870,7 +696,7 @@ func TestDoneForTheSameTitle(t *testing.T) {
 
 // A rule with only a collection never does anything else.
 func TestOnlyCollection(t *testing.T) {
-	b := newBench(t, plenty, "steps=add_to_collection:Leaving soon", "still_seeding=ignore")
+	b := newBench(t, plenty, "steps=add_to_collection:Leaving soon", "unseen=leaves")
 	b.loader.rules = b.loader.rules[:1]
 	b.load()
 	if got := b.services.Collected("plex Leaving soon"); !slices.Equal(got, []string{"11", "12"}) || len(b.store.list) != 0 {

@@ -21,7 +21,6 @@ type Rule struct {
 	GracePeriod      string    `yaml:"grace_period" json:"gracePeriod"`
 	MissingWatchData string    `yaml:"missing_watch_data" json:"missingWatchData"`
 	NotInManager     string    `yaml:"not_in_manager" json:"notInManager"`
-	StillSeeding     string    `yaml:"still_seeding" json:"stillSeeding"`
 	// ReturningSeries is only for series.
 	ReturningSeries string     `yaml:"returning_series" json:"returningSeries"`
 	Steps           []RuleStep `yaml:"steps" json:"steps"`
@@ -119,25 +118,17 @@ func (r *Rule) validate(connections []string) []string {
 		problems = append(problems, "grace_period must be a length of time such as 12h, 30d, 8w, 6mo or 1y")
 	}
 	choice("missing_watch_data", r.MissingWatchData, "skip", "count_as_unwatched")
-	// Only Sonarr knows the files of a season, and a torrent can have others too.
-	notInManager, stillSeeding := []string{"skip", "delete_from_server"}, []string{"wait", "remove_torrent", "ignore"}
+	notInManager := []string{"skip", "delete_from_server"}
 	if parts {
-		notInManager, stillSeeding = notInManager[:1], []string{"wait", "ignore"}
+		// Only Sonarr knows the files of a season.
+		notInManager = notInManager[:1]
 	}
 	choice("not_in_manager", r.NotInManager, notInManager...)
-	if choice("still_seeding", r.StillSeeding, stillSeeding...) &&
-		r.StillSeeding != "ignore" && len(ofKind("qbittorrent")) == 0 {
-		problems = append(problems, "still_seeding must be ignore without a qbittorrent connection")
-	}
 	if r.has(RemoveFromSeerr) && len(ofKind("seerr")) == 0 {
 		problems = append(problems, "the step remove_from_seerr needs a seerr connection")
 	}
-	const needsDelete = " needs the step delete, since it deletes files"
 	if r.NotInManager == DeleteFromServer && !r.has(Delete) {
-		problems = append(problems, "not_in_manager: delete_from_server"+needsDelete)
-	}
-	if r.StillSeeding == RemoveTorrent && !r.has(Delete) {
-		problems = append(problems, "still_seeding: remove_torrent"+needsDelete)
+		problems = append(problems, "not_in_manager: delete_from_server needs the step delete, since it deletes files")
 	}
 	if r.For == "series" {
 		choice("returning_series", r.ReturningSeries, "wait", "ignore")
@@ -392,7 +383,7 @@ func (r *Rule) look(title *media.Title, snapshot *media.Snapshot) *view {
 	if title.Kind != r.kind() {
 		return nil
 	}
-	v := &view{title: title, groups: snapshot.Groups, hasTorrents: snapshot.HasTorrents, knownLibrary: true}
+	v := &view{title: title, groups: snapshot.Groups, knownLibrary: true}
 	for _, item := range title.Library {
 		if !slices.Contains(r.Servers, item.Server) {
 			continue
@@ -483,12 +474,6 @@ func (r *Rule) judge(v *view, snapshot *media.Snapshot, now time.Time) (Match, [
 		match.Reason = "Not in " + manager
 	case v.managed == nil && v.title.ManagerID() == 0:
 		match.Reason = "Not known whether it is in " + manager
-	case r.StillSeeding != "ignore" && v.torrentsUnknown():
-		match.Reason = "Not known whether it is still seeding"
-	case r.StillSeeding == "wait" && slices.ContainsFunc(v.title.Torrents, func(t media.Torrent) bool { return t.Seeding }):
-		match.Reason = "Still seeding"
-	case r.StillSeeding == "remove_torrent" && inTwoClients(v.title.Torrents):
-		match.Reason = "Its torrent is in more than one torrent client"
 	case r.ReturningSeries == "wait" && v.managed == nil:
 		match.Reason = "Not known whether more episodes are coming"
 	case r.ReturningSeries == "wait" && v.returning(now):
@@ -510,31 +495,7 @@ func (r *Rule) judge(v *view, snapshot *media.Snapshot, now time.Time) (Match, [
 	return match, kept
 }
 
-// UsesTorrents reports whether it matters to the rule what the torrents do.
-func (r *Rule) UsesTorrents() bool {
-	return r.StillSeeding != "ignore" || r.When.uses(func(field string) bool { return slices.Contains(torrentFields, field) })
-}
-
 // UsesRequests reports whether it matters to the rule who requested a title.
 func (r *Rule) UsesRequests() bool {
 	return r.When.uses(func(field string) bool { return slices.Contains(requestFields, field) })
-}
-
-// torrentsUnknown reports whether the title could be from more torrents.
-func (v *view) torrentsUnknown() bool {
-	return slices.ContainsFunc(v.title.Managed, func(item media.ManagedItem) bool { return item.DownloadsUnknown })
-}
-
-// inTwoClients reports whether two clients have the same torrent. It isn't
-// known then which of them the files are from.
-func inTwoClients(list []media.Torrent) bool {
-	seen := map[string]bool{}
-	for _, torrent := range list {
-		hash := strings.ToLower(torrent.Hash)
-		if seen[hash] {
-			return true
-		}
-		seen[hash] = true
-	}
-	return false
 }

@@ -21,7 +21,7 @@ func (b *bench) expectTagged(name string, want ...int) {
 }
 
 func TestTagWhileWaiting(t *testing.T) {
-	b := newBench(t, plenty, "steps=tag_while_waiting,delete", "still_seeding=ignore")
+	b := newBench(t, plenty, "steps=tag_while_waiting,delete", "unseen=leaves")
 	b.loader.rules = b.loader.rules[:1]
 	b.store.paused = true
 	b.load()
@@ -76,7 +76,7 @@ func TestTagSeriesWhileWaiting(t *testing.T) {
 
 // If the answer is unclear, Leavarr still takes the tag off later.
 func TestTagUnclear(t *testing.T) {
-	b := newBench(t, plenty, "steps=tag_while_waiting,delete", "still_seeding=ignore")
+	b := newBench(t, plenty, "steps=tag_while_waiting,delete", "unseen=leaves")
 	b.loader.rules = b.loader.rules[:1]
 	b.store.paused = true
 	b.services.Confuse("radarr PUT")
@@ -91,7 +91,7 @@ func TestTagUnclear(t *testing.T) {
 // The tag doesn't change what a rule matches, which would start the grace period
 // again.
 func TestTagIsNoCondition(t *testing.T) {
-	b := newBench(t, plenty, "steps=tag_while_waiting,delete", "still_seeding=ignore")
+	b := newBench(t, plenty, "steps=tag_while_waiting,delete", "unseen=leaves")
 	b.loader.rules = b.loader.rules[:1]
 	b.store.paused = true
 	rule := &b.loader.rules[0]

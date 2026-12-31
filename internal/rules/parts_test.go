@@ -221,7 +221,6 @@ func TestPartProblems(t *testing.T) {
 		"manager":   {"sonarr/main", "radarr/main", "manager must be one of: sonarr/main"},
 		"returning": {"    steps:", "    returning_series: ignore\n    steps:", "returning_series"},
 		"unmanaged": {"not_in_manager: skip", "not_in_manager: delete_from_server", "not_in_manager must be"},
-		"torrents":  {"still_seeding: ignore", "still_seeding: remove_torrent", "still_seeding must be one of: wait, ignore"},
 		"step":      {"[delete]", "[remove_from_seerr]", "the step remove_from_seerr doesn't work in a rule for seasons"},
 		"field":     {when, "{ field: added, is: empty }", "added"},
 		"other":     {when, "{ field: newer_episodes, is: more_than, value: 0 }", "newer_episodes"},

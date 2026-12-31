@@ -266,7 +266,6 @@ export interface Source {
   gracePeriod: string;
   missingWatchData: string;
   notInManager: string;
-  stillSeeding: string;
   returningSeries: string;
   steps: { name: string; value?: string }[];
   when: Condition;
@@ -289,8 +288,6 @@ export interface Blocks {
   // The kinds of rules that can use each field and step.
   fields: Record<string, { type: FieldType; for: RuleKind[] }>;
   steps: Record<string, RuleKind[]>;
-  // Whether there is a qBittorrent connection.
-  torrents: boolean;
 }
 
 export interface Rule {

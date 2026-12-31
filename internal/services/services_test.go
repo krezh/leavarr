@@ -246,12 +246,8 @@ func TestLoadAndPreview(t *testing.T) {
 	if item := old.Library[0]; item.Rating != 7.5 || item.Resolution != "2160p" || !slices.Equal(item.Genres, []string{"Drama"}) {
 		t.Errorf("Old Movie on Plex = %+v", item)
 	}
-	seeding := titles["Seeding Movie"]
-	if item := seeding.Library[0]; !slices.Equal(item.Labels, []string{"Keep"}) || !slices.Equal(item.Collections, []string{"Favourites"}) {
-		t.Errorf("Seeding Movie on Plex = %+v", item)
-	}
-	if len(seeding.Torrents) != 1 || !seeding.Torrents[0].Seeding || old.Torrents[0].Seeding {
-		t.Errorf("torrents = %+v, %+v", seeding.Torrents, old.Torrents)
+	if item := titles["Unseen Movie"].Library[0]; !slices.Equal(item.Labels, []string{"Keep"}) || !slices.Equal(item.Collections, []string{"Favourites"}) {
+		t.Errorf("Unseen Movie on Plex = %+v", item)
 	}
 	if show := titles["Some Show"]; show.Managed[0].OnDisk != "some show" || !slices.Equal(show.Library[0].OnDisk, []string{"some show"}) {
 		t.Errorf("folders = %q, %q", show.Managed[0].OnDisk, show.Library[0].OnDisk)
@@ -269,7 +265,7 @@ func TestLoadAndPreview(t *testing.T) {
 		}
 		return strings.Join(list, ", ")
 	}
-	if got := describe(cfg.Rules[0]); got != "Old Movie: stays , Seeding Movie: leftOut Still seeding, Seen Movie: leaving , Unmanaged Movie: leftOut Not in Radarr" {
+	if got := describe(cfg.Rules[0]); got != "Old Movie: stays , Seen Movie: leaving , Unmanaged Movie: leftOut Not in Radarr, Unseen Movie: leaving " {
 		t.Errorf("movies = %q", got)
 	}
 	if got := describe(cfg.Rules[1]); got != "Some Show: leaving " {
@@ -699,7 +695,7 @@ func TestProgress(t *testing.T) {
 		services.ServeHTTP(w, r)
 	}), fake.Key, newMemory())
 	loader.Load(context.Background())
-	if !during.Loading || len(during.Progress) != 7 || during.Progress[0].Label != "Plex" {
+	if !during.Loading || len(during.Progress) != 6 || during.Progress[0].Label != "Plex" {
 		t.Errorf("while loading: %+v", during)
 	}
 	if after := loader.State(); after.Loading || after.Progress != nil {
@@ -753,7 +749,7 @@ func TestPoster(t *testing.T) {
 
 func TestRejectedKey(t *testing.T) {
 	_, state := load(t, fake.Handler(), "hunter2")
-	if len(state.Failed()) != 7 {
+	if len(state.Failed()) != 6 {
 		t.Errorf("failed = %v, want all", state.Failed())
 	}
 	for _, status := range state.Statuses {
@@ -769,7 +765,7 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 	}))
 	defer other.Close()
 	_, state := load(t, http.RedirectHandler(other.URL, http.StatusFound), "hunter2")
-	if len(state.Failed()) != 7 {
+	if len(state.Failed()) != 6 {
 		t.Errorf("failed = %v, want all", state.Failed())
 	}
 }

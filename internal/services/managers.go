@@ -2,11 +2,8 @@ package services
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -14,11 +11,7 @@ import (
 	"github.com/krezh/leavarr/internal/media"
 )
 
-const (
-	historyPage     = 1000
-	importedEvent   = "3"
-	episodeRequests = 4
-)
+const episodeRequests = 4
 
 type arrFile struct {
 	ID        int    `json:"id"`
@@ -48,26 +41,14 @@ type arrCommon struct {
 }
 
 type arrInfo struct {
-	version   string
-	tags      map[int]string
-	profiles  map[int]string
-	downloads map[int][]string
-	// unknown says why some downloads could be missing, or is nil.
-	unknown error
+	version  string
+	tags     map[int]string
+	profiles map[int]string
 }
 
-// warnings has what an admin should know about.
-func (i *arrInfo) warnings() []string {
-	if i.unknown == nil {
-		return nil
-	}
-	return []string{i.unknown.Error() + ", so titles stay if it matters whether they are still seeding"}
-}
-
-// arrInfo loads what the titles refer to. What they were downloaded with only
-// matters with a torrent client, and the managers need long to list it.
-func (c *client) arrInfo(ctx context.Context, torrents bool) (*arrInfo, error) {
-	info := &arrInfo{tags: map[int]string{}, profiles: map[int]string{}, downloads: map[int][]string{}}
+// arrInfo loads what the titles refer to.
+func (c *client) arrInfo(ctx context.Context) (*arrInfo, error) {
+	info := &arrInfo{tags: map[int]string{}, profiles: map[int]string{}}
 	var status struct {
 		Version string `json:"version"`
 	}
@@ -95,124 +76,7 @@ func (c *client) arrInfo(ctx context.Context, torrents bool) (*arrInfo, error) {
 	for _, profile := range profiles {
 		info.profiles[profile.ID] = profile.Name
 	}
-	if !torrents {
-		return info, nil
-	}
-	list, err := c.allImports(ctx, "")
-	if errors.Is(err, errHistory) {
-		info.unknown = err
-		return info, nil
-	}
-	for _, record := range list {
-		if record.DownloadID != "" {
-			info.downloads[record.title()] = append(info.downloads[record.title()], record.DownloadID)
-		}
-	}
-	return info, err
-}
-
-// errHistory means that the history can't be put together from its pages.
-var errHistory = errors.New("the history")
-
-// allImports returns everything that was imported. With a download, it is only
-// what came from that one.
-func (c *client) allImports(ctx context.Context, download string) (list []arrRecord, err error) {
-	// The managers don't sort records of the same time, so those can move between
-	// two pages. Pages of another size end elsewhere.
-	for _, size := range []int{historyPage, historyPage - 3, historyPage - 9} {
-		if list, err = c.importsBy(ctx, size, download); !errors.Is(err, errHistory) {
-			break
-		}
-	}
-	return list, err
-}
-
-func (c *client) importsBy(ctx context.Context, size int, download string) ([]arrRecord, error) {
-	var list []arrRecord
-	received, total := map[int]bool{}, 0
-	for page := 1; ; page++ {
-		if page > maxPages {
-			return nil, errUnexpectedPage
-		}
-		history, err := c.imports(ctx, page, size, download)
-		if err != nil {
-			return nil, err
-		}
-		if len(list) > 0 && len(history.Records) > 0 && history.TotalRecords >= total {
-			// If records before this page were deleted, others moved to the pages
-			// that are loaded already. Then the last one before it wasn't on those.
-			last, err := c.imports(ctx, len(list), 1, download)
-			if err != nil {
-				return nil, err
-			}
-			if len(last.Records) != 1 || !received[last.Records[0].ID] || last.TotalRecords != history.TotalRecords {
-				return nil, fmt.Errorf("%w changed while it loaded", errHistory)
-			}
-		}
-		for _, record := range history.Records {
-			received[record.ID] = true
-		}
-		list = append(list, history.Records...)
-		switch {
-		case history.TotalRecords < total:
-			// The rest has moved to pages that are loaded already.
-			return nil, fmt.Errorf("%w became shorter while it loaded", errHistory)
-		case len(received) >= history.TotalRecords:
-			return list, nil
-		case len(history.Records) == 0:
-			return nil, fmt.Errorf("%w ends too early", errHistory)
-		}
-		total = history.TotalRecords
-	}
-}
-
-type arrRecord struct {
-	ID         int    `json:"id"`
-	MovieID    int    `json:"movieId"`
-	SeriesID   int    `json:"seriesId"`
-	DownloadID string `json:"downloadId"`
-}
-
-// title returns the ID of the movie or series.
-func (r arrRecord) title() int { return max(r.MovieID, r.SeriesID) }
-
-type arrHistory struct {
-	TotalRecords int         `json:"totalRecords"`
-	Records      []arrRecord `json:"records"`
-}
-
-// imports returns a page of what was imported, the oldest first. With a download,
-// it is only what came from that one.
-func (c *client) imports(ctx context.Context, page, size int, download string) (*arrHistory, error) {
-	query := url.Values{
-		"page": {strconv.Itoa(page)}, "pageSize": {strconv.Itoa(size)},
-		"sortKey": {"date"}, "sortDirection": {"ascending"}, "eventType": {importedEvent},
-	}
-	if download != "" {
-		query.Set("downloadId", download)
-	}
-	var history arrHistory
-	err := c.get(ctx, "/api/v3/history", query, &history)
-	return &history, err
-}
-
-// downloadsOf returns what one title was downloaded with.
-func (c *client) downloadsOf(ctx context.Context, item *media.ManagedItem) ([]string, error) {
-	path, id := "/api/v3/history/movie", "movieId"
-	if item.Kind == media.Series {
-		path, id = "/api/v3/history/series", "seriesId"
-	}
-	var records []arrRecord
-	if err := c.get(ctx, path, url.Values{id: {strconv.Itoa(item.ID)}, "eventType": {importedEvent}}, &records); err != nil {
-		return nil, err
-	}
-	var downloads []string
-	for _, record := range records {
-		if record.DownloadID != "" {
-			downloads = append(downloads, record.DownloadID)
-		}
-	}
-	return downloads, nil
+	return info, nil
 }
 
 func (a *arrCommon) item(name string, kind media.Kind, info *arrInfo) media.ManagedItem {
@@ -221,7 +85,6 @@ func (a *arrCommon) item(name string, kind media.Kind, info *arrInfo) media.Mana
 		IDs:    media.IDs{TMDB: a.TMDB, TVDB: a.TVDB, IMDB: a.IMDB},
 		Genres: a.Genres, QualityProfile: info.profiles[a.QualityProfileID],
 		Monitored: a.Monitored, Status: a.Status, Added: date(a.Added),
-		Downloads: info.downloads[a.ID], DownloadsUnknown: info.unknown != nil,
 	}
 	for _, tag := range a.Tags {
 		item.Tags = append(item.Tags, info.tags[tag])
@@ -229,12 +92,12 @@ func (a *arrCommon) item(name string, kind media.Kind, info *arrInfo) media.Mana
 	return item
 }
 
-func loadRadarr(ctx context.Context, name string, connection config.Connection, env env) (*part, error) {
+func loadRadarr(ctx context.Context, name string, connection config.Connection, _ env) (*part, error) {
 	c, err := newClient(connection, "X-Api-Key", "%s")
 	if err != nil {
 		return nil, err
 	}
-	info, err := c.arrInfo(ctx, env.torrents)
+	info, err := c.arrInfo(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +120,7 @@ func loadRadarr(ctx context.Context, name string, connection config.Connection, 
 	if err := c.get(ctx, "/api/v3/movie", nil, &movies); err != nil {
 		return nil, err
 	}
-	p := &part{version: info.version, warnings: info.warnings()}
+	p := &part{version: info.version}
 	for _, m := range movies {
 		item := m.item(name, media.Movie, info)
 		item.HasFiles, item.Size = m.HasFile, m.SizeOnDisk
@@ -278,12 +141,12 @@ func loadRadarr(ctx context.Context, name string, connection config.Connection, 
 	return p, nil
 }
 
-func loadSonarr(ctx context.Context, name string, connection config.Connection, env env) (*part, error) {
+func loadSonarr(ctx context.Context, name string, connection config.Connection, _ env) (*part, error) {
 	c, err := newClient(connection, "X-Api-Key", "%s")
 	if err != nil {
 		return nil, err
 	}
-	info, err := c.arrInfo(ctx, env.torrents)
+	info, err := c.arrInfo(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +167,7 @@ func loadSonarr(ctx context.Context, name string, connection config.Connection, 
 		return nil, err
 	}
 
-	p := &part{version: info.version, warnings: info.warnings(), managed: make([]media.ManagedItem, len(series))}
+	p := &part{version: info.version, managed: make([]media.ManagedItem, len(series))}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	slots := make(chan struct{}, episodeRequests)
@@ -380,39 +243,4 @@ func earliest(times ...time.Time) time.Time {
 		}
 	}
 	return first
-}
-
-func loadQBittorrent(ctx context.Context, name string, connection config.Connection, _ env) (*part, error) {
-	c, err := newClient(connection, "X-Api-Key", "%s")
-	if err != nil {
-		return nil, err
-	}
-	list, err := c.torrents(ctx, name)
-	if err != nil {
-		return nil, err
-	}
-	return &part{torrents: list}, nil
-}
-
-func (c *client) torrents(ctx context.Context, name string) ([]media.Torrent, error) {
-	var torrents []struct {
-		Hash        string  `json:"hash"`
-		State       string  `json:"state"`
-		SeedingTime int64   `json:"seeding_time"`
-		Ratio       float64 `json:"ratio"`
-	}
-	if err := c.get(ctx, "/api/v2/torrents/info", nil, &torrents); err != nil {
-		return nil, err
-	}
-	var list []media.Torrent
-	for _, t := range torrents {
-		list = append(list, media.Torrent{
-			Server:   name,
-			Hash:     t.Hash,
-			Seeding:  t.State == "uploading" || (strings.HasSuffix(t.State, "UP") && t.State != "stoppedUP"),
-			SeedTime: time.Duration(t.SeedingTime) * time.Second,
-			Ratio:    t.Ratio,
-		})
-	}
-	return list, nil
 }

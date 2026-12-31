@@ -162,9 +162,6 @@ func (r *Rule) notes() []Setting {
 	} else {
 		notes = append(notes, Setting{"No watch data", "Counts as unwatched"})
 	}
-	if r.StillSeeding == "wait" {
-		stays = append(stays, "still seeding")
-	}
 	if r.ReturningSeries == "wait" {
 		stays = append(stays, "getting more episodes")
 	}

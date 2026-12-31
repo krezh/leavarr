@@ -45,7 +45,7 @@ webhooks: [{ name: home-assistant, url: { env: HOME_ASSISTANT }, send: [removed,
 
 func rule(kind, manager, when string) string {
 	text := "rules: [{ name: Test, for: " + kind + ", servers: [plex/main], libraries: { exclude: [Kids] }, manager: " + manager +
-		"/main, grace_period: 0d, missing_watch_data: skip, not_in_manager: skip, still_seeding: ignore, steps: [{ add_tag: old }], when: " + when
+		"/main, grace_period: 0d, missing_watch_data: skip, not_in_manager: skip, steps: [{ add_tag: old }], when: " + when
 	if kind == "series" {
 		text += ", returning_series: ignore"
 	}
@@ -91,7 +91,7 @@ func TestSchema(t *testing.T) {
 		"group":         movies("{ field: watched_by, is: contains_all, group: family }"),
 		"list":          movies("{ field: genre, is: contains_any, value: [Horror, Drama] }"),
 		"text for list": movies("{ field: tags, is: contains_any, value: old }"),
-		"nested":        movies("{ any: [{ all: [{ field: monitored, is: equals, value: true }] }, { field: ratio, is: more_than, value: 1.5 }] }"),
+		"nested":        movies("{ any: [{ all: [{ field: monitored, is: equals, value: true }] }, { field: rating, is: more_than, value: 1.5 }] }"),
 	} {
 		if _, err := config.Parse([]byte(text)); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -149,11 +149,10 @@ time_left_icon: { servers: [plex/main], show_before: 30d, position: top_left, te
 		"field for episodes":      parts("episodes", "[delete]", "{ field: watched_every_episode, is: empty }"),
 		"newer series":            base + rule("series", "sonarr", "{ field: newer_seasons, is: more_than, value: 0 }"),
 		"returning seasons":       strings.Replace(parts("seasons", "[delete]", "{ field: newer_seasons, is: more_than, value: 0 }"), "steps:", "returning_series: ignore, steps:", 1),
-		"torrent of seasons":      strings.Replace(parts("seasons", "[delete]", "{ field: newer_seasons, is: more_than, value: 0 }"), "still_seeding: ignore", "still_seeding: remove_torrent", 1),
 		"manager":                 replaced("manager: radarr/main", "manager: sonarr/main"),
 		"no returning_series":     replaced("for: movies", "for: series"),
 		"returning movie":         replaced("grace_period: 0d", "grace_period: 0d, returning_series: wait"),
-		"missing setting":         replaced("still_seeding: ignore, ", ""),
+		"missing setting":         replaced("not_in_manager: skip, ", ""),
 		"empty libraries":         replaced("{ exclude: [Kids] }", "{}"),
 		"step":                    replaced("{ add_tag: old }", "unmonitor"),
 		"step without value":      replaced("{ add_tag: old }", "add_tag"),

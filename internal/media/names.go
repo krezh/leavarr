@@ -18,8 +18,7 @@ func (e *EpisodeKey) UnmarshalText(text []byte) error {
 
 var serviceNames = map[string]string{
 	"plex": "Plex", "jellyfin": "Jellyfin", "sonarr": "Sonarr", "radarr": "Radarr",
-	"tracearr": "Tracearr", "seerr": "Seerr", "qbittorrent": "qBittorrent",
-	"discord": "Discord",
+	"tracearr": "Tracearr", "seerr": "Seerr", "discord": "Discord",
 }
 
 // ServiceName returns the name of a connection for people to read, such as

@@ -65,8 +65,6 @@ type Due struct {
 	Title *media.Title
 	Match rules.Match
 	plan  *rules.Plan
-	// at is when the rule was applied.
-	at time.Time
 }
 
 // Deletes reports whether files are deleted.
@@ -219,7 +217,7 @@ func (r *Remover) dueTitle(title *media.Title, snapshot *media.Snapshot, finishe
 		}
 		// A series that is due as a whole takes its parts along.
 		if found.Title == nil || (found.Match.Unit != "" && due.Unit == "") {
-			found = Due{Title: title, Match: due, plan: plan, at: now}
+			found = Due{Title: title, Match: due, plan: plan}
 		}
 	}
 	return found, found.Title != nil
@@ -489,7 +487,7 @@ func (r *Remover) remove(ctx context.Context, lock store.RemovalLock, due Due) (
 	removal := media.Removal{}
 	if reason == "" {
 		removal = removalOf(current, state)
-		_, reason, err = r.verify(ctx, current, current.plan.Actions, 0, false)
+		_, reason, err = r.verify(ctx, current, 0, false)
 	}
 	if err == nil && reason == "" {
 		var failure error
@@ -585,12 +583,12 @@ func (r *Remover) act(stopping context.Context, lock store.RemovalLock, due Due,
 			break
 		}
 		allowed := holding(lock)
-		if deletes := action.Deletes() || action.Kind == rules.RemoveTorrent; i == 0 || deletes {
+		if deletes := action.Deletes(); i == 0 || deletes {
 			ctx := finishing
 			if i == 0 {
 				ctx = starting
 			}
-			started, reason, err := r.verify(ctx, due, []rules.Action{action}, i, removal.Deleted)
+			started, reason, err := r.verify(ctx, due, i, removal.Deleted)
 			if deletes {
 				allowed = within(allowed, started, r.maxCheckTime)
 			}
@@ -613,14 +611,14 @@ func (r *Remover) act(stopping context.Context, lock store.RemovalLock, due Due,
 	return "", nil
 }
 
-// verify asks the services right before these actions of a plan. Done is how many
+// verify asks the services right before an action of a plan. Done is how many
 // actions of it are done, and deleted is true if some of the copies are gone
 // already. It returns when the check started, and why the title has to stay, if
 // it does.
-func (r *Remover) verify(ctx context.Context, due Due, actions []rules.Action, done int, deleted bool) (started time.Time, reason string, err error) {
+func (r *Remover) verify(ctx context.Context, due Due, done int, deleted bool) (started time.Time, reason string, err error) {
 	for range maxChecks {
 		started = time.Now()
-		if reason, err = r.check(ctx, due, actions, done, deleted); err != nil || reason != "" {
+		if reason, err = r.check(ctx, due, done, deleted); err != nil || reason != "" {
 			return started, reason, err
 		}
 		if time.Since(started) <= r.maxCheckTime {
@@ -633,7 +631,7 @@ func (r *Remover) verify(ctx context.Context, due Due, actions []rules.Action, d
 var errTooSlow = errors.New("the services answer too slowly to be sure that nothing has changed")
 
 // check looks at what is being watched last, since that changes the fastest.
-func (r *Remover) check(ctx context.Context, due Due, actions []rules.Action, done int, deleted bool) (string, error) {
+func (r *Remover) check(ctx context.Context, due Due, done int, deleted bool) (string, error) {
 	title, managed := due.Title, due.plan.Managed
 	if reason, err := r.inManager(ctx, title, managed); err != nil || reason != "" {
 		return reason, err
@@ -656,17 +654,6 @@ func (r *Remover) check(ctx context.Context, due Due, actions []rules.Action, do
 				return reason, nil
 			}
 		}
-		for _, action := range actions {
-			if action.Kind != rules.RemoveTorrent {
-				continue
-			}
-			if reason, err := r.sharedTorrent(ctx, managed, action.Hashes); err != nil || reason != "" {
-				return reason, err
-			}
-		}
-	}
-	if reason, err := r.sameTorrents(ctx, due, due.plan.Actions[:done]); err != nil || reason != "" {
-		return reason, err
 	}
 	if rules.RuleOf(r.loader.rules, due.Match).UsesRequests() {
 		if reason, err := r.sameRequests(ctx, title); err != nil || reason != "" {
@@ -970,107 +957,6 @@ func (c *client) episodeFiles(ctx context.Context, kind, id string) ([]string, e
 	}
 	slices.Sort(list)
 	return list, err
-}
-
-// sameTorrents applies the rule again to what the torrents of the title do now,
-// if that matters to it. Those that are gone because of the actions that are done
-// count as they were before. It returns why the title has to stay, if it does.
-func (r *Remover) sameTorrents(ctx context.Context, due Due, done []rules.Action) (string, error) {
-	rule := rules.RuleOf(r.loader.rules, due.Match)
-	if !rule.UsesTorrents() {
-		return "", nil
-	}
-	downloads := make([][]string, len(due.Title.Managed))
-	for i := range due.Title.Managed {
-		item := &due.Title.Managed[i]
-		c, _, err := r.client(item.Manager)
-		if err == nil {
-			downloads[i], err = c.downloadsOf(ctx, item)
-		}
-		if err != nil {
-			return "", fmt.Errorf("look for its torrents in %s: %w", media.ServiceName(item.Manager), err)
-		}
-	}
-	var torrents []media.Torrent
-	for _, connection := range r.loader.connections {
-		if connection.Kind != "qbittorrent" {
-			continue
-		}
-		name := connection.FullName()
-		c, _, err := r.client(name)
-		if err != nil {
-			return "", err
-		}
-		list, err := c.torrents(ctx, name)
-		if err != nil {
-			return "", fmt.Errorf("see what %s seeds: %w", media.ServiceName(name), err)
-		}
-		torrents = append(torrents, list...)
-	}
-	removed := func(torrent media.Torrent) bool {
-		return slices.ContainsFunc(done, func(action rules.Action) bool {
-			return action.Kind == rules.RemoveTorrent && action.Service == torrent.Server &&
-				slices.ContainsFunc(action.Hashes, func(hash string) bool { return strings.EqualFold(hash, torrent.Hash) })
-		})
-	}
-	for _, torrent := range due.Title.Torrents {
-		there := slices.ContainsFunc(torrents, func(now media.Torrent) bool {
-			return now.Server == torrent.Server && strings.EqualFold(now.Hash, torrent.Hash)
-		})
-		if !there && removed(torrent) {
-			torrents = append(torrents, torrent)
-		}
-	}
-	title := due.Title.WithDownloads(downloads, torrents)
-	// At the same time as before, so that only the torrents can make a difference.
-	match, plan := rule.Due(title, r.loader.State().Snapshot, due.at)
-	if now := (Due{Title: title, Match: match, plan: plan}); plan == nil || now.Key() != due.Key() {
-		return "Its torrents have changed since the last load", nil
-	}
-	return "", nil
-}
-
-// sharedTorrent asks every Sonarr and Radarr what came from these torrents. It
-// returns why the title has to stay if that isn't only this one.
-func (r *Remover) sharedTorrent(ctx context.Context, item *media.ManagedItem, hashes []string) (string, error) {
-	for _, hash := range hashes {
-		own := false
-		for _, connection := range r.loader.connections {
-			if connection.Kind != "sonarr" && connection.Kind != "radarr" {
-				continue
-			}
-			name := connection.FullName()
-			c, _, err := r.client(name)
-			if err != nil {
-				return "", err
-			}
-			// The managers look for exactly the same text. They write the hashes
-			// of qBittorrent in upper case.
-			spellings := []string{hash, strings.ToUpper(hash), strings.ToLower(hash)}
-			for _, id := range item.Downloads {
-				if strings.EqualFold(id, hash) {
-					spellings = append(spellings, id)
-				}
-			}
-			slices.Sort(spellings)
-			for _, spelling := range slices.Compact(spellings) {
-				records, err := c.allImports(ctx, spelling)
-				if err != nil {
-					return "", fmt.Errorf("look for its torrent in %s: %w", media.ServiceName(name), err)
-				}
-				for _, record := range records {
-					if name != item.Manager || record.title() != item.ID {
-						return "Something else in " + media.ServiceName(name) + " came from the same torrent", nil
-					}
-					own = true
-				}
-			}
-		}
-		if !own {
-			return "Its torrent has changed since the last load", nil
-		}
-	}
-	return "", nil
 }
 
 // changedIn checks that the manager still has the same title and files, and as

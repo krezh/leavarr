@@ -57,8 +57,8 @@ func TestOverview(t *testing.T) {
 
 	series := strings.NewReplacer(
 		"for: movies", "for: series", "radarr", "sonarr", "servers: [plex/main]", "servers: [plex/main, jellyfin/main]",
-		`include: ["*"]`, `exclude: ["-*"]`, "still_seeding: ignore", "still_seeding: remove_torrent\n    returning_series: wait",
-		"steps: [delete]", "steps: [delete, remove_from_seerr]",
+		`include: ["*"]`, `exclude: ["-*"]`,
+		"    steps: [delete]", "    returning_series: wait\n    steps: [delete, remove_from_seerr]",
 	).Replace(settings) + "{ any: [{ field: last_episode_added, is: older_than, value: 60d }, { field: episodes_watched, is: equals, value: 0 }] }"
 	list, err := parseRules([]byte(series), connections)
 	if err != nil {
@@ -68,7 +68,7 @@ func TestOverview(t *testing.T) {
 		t.Errorf("ways = %q", got)
 	}
 	overview := list[0].Overview()
-	if want := []rules.Step{{Kind: "delete", Text: "Delete it from Sonarr with its files"}, {Kind: "remove_from_seerr", Text: "Remove it from Seerr"}, {Kind: "remove_torrent", Text: "Remove the torrent"}}; !slices.Equal(overview.Steps, want) {
+	if want := []rules.Step{{Kind: "delete", Text: "Delete it from Sonarr with its files"}, {Kind: "remove_from_seerr", Text: "Remove it from Seerr"}}; !slices.Equal(overview.Steps, want) {
 		t.Errorf("steps = %+v", overview.Steps)
 	}
 	if want := []rules.Setting{

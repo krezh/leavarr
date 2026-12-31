@@ -99,8 +99,6 @@ func (r *Remover) change(ctx context.Context, allowed guard, action rules.Action
 		return c.setProfile(ctx, kind, plan.Managed.ID, action.Value)
 	case rules.AddTag:
 		return c.addTag(ctx, kind, plan.Managed.ID, action.Value)
-	case rules.RemoveTorrent:
-		return c.send(ctx, http.MethodPost, "/api/v2/torrents/delete", url.Values{"hashes": {strings.Join(action.Hashes, "|")}, "deleteFiles": {"true"}})
 	case rules.DeleteFiles:
 		if len(action.Files) == 0 {
 			return errors.New("there are no files")
@@ -259,7 +257,7 @@ func (r *Remover) stillLeaves(state State, removal media.Removal, now time.Time)
 				continue
 			}
 			if due, plan := rules.RuleOf(r.loader.rules, match).Due(title, state.Snapshot, now); sameInSeerr(plan, removal) {
-				return Due{Title: title, Match: due, plan: plan, at: now}, nil
+				return Due{Title: title, Match: due, plan: plan}, nil
 			}
 		}
 	}
@@ -388,7 +386,7 @@ func (r *Remover) checkInSeerr(ctx context.Context, removal media.Removal) error
 	if err != nil {
 		return err
 	}
-	reason, err := r.check(ctx, due, due.plan.Actions, 0, false)
+	reason, err := r.check(ctx, due, 0, false)
 	if err == nil && reason != "" {
 		err = fmt.Errorf("%w: %s", errNotNow, reason)
 	}

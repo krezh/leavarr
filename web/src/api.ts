@@ -330,9 +330,14 @@ export interface Person {
   id: string;
   name: string;
   // More than one part means that they were linked by hand.
-  parts: { key: string; accounts: { service: string; name?: string }[] }[];
+  parts: {
+    key: string;
+    accounts: { service: string; name?: string; removed?: string }[];
+  }[];
   groups: string[];
   permissions: Permission[];
+  // When the last of their accounts was removed.
+  removed?: string;
 }
 
 export type Permission = "protect_limited" | "protect_forever";

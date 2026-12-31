@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/krezh/leavarr/internal/media"
 	"github.com/krezh/leavarr/internal/services"
@@ -26,6 +27,9 @@ func (*people) People(context.Context) ([]media.KnownPerson, error) {
 	return []media.KnownPerson{{
 		Person: media.Person{ID: "plex:42", Name: "Alex"},
 		Parts:  [][]media.NamedAccount{{{Key: "plex:42"}, {Key: "seerr/4k:3", Name: "Alex"}}, {{Key: "sso:a:b", Name: "alex"}}},
+	}, {
+		Person: media.Person{ID: "plex:77", Name: "Robin"}, Removed: time.Date(2026, 5, 4, 0, 0, 0, 0, time.UTC),
+		Parts: [][]media.NamedAccount{{{Key: "plex:77", Removed: time.Date(2026, 5, 4, 0, 0, 0, 0, time.UTC)}}},
 	}}, nil
 }
 
@@ -121,7 +125,7 @@ func TestPeople(t *testing.T) {
 		status             int
 		want               string
 	}{
-		{"GET", "/api/people", "", 200, `{"groups":[{"name":"Family","permissions":["protect_limited"]},{"name":"Friends","permissions":[]}],"people":[{"id":"plex:42","name":"Alex","parts":[{"key":"plex:42","accounts":[{"service":"Plex"},{"service":"Seerr (4k)","name":"Alex"}]},{"key":"sso:a:b","accounts":[{"service":"SSO","name":"alex"}]}],"groups":["Family"],"permissions":["protect_forever"]}]}`},
+		{"GET", "/api/people", "", 200, `{"groups":[{"name":"Family","permissions":["protect_limited"]},{"name":"Friends","permissions":[]}],"people":[{"id":"plex:42","name":"Alex","parts":[{"key":"plex:42","accounts":[{"service":"Plex"},{"service":"Seerr (4k)","name":"Alex"}]},{"key":"sso:a:b","accounts":[{"service":"SSO","name":"alex"}]}],"groups":["Family"],"permissions":["protect_forever"]},{"id":"plex:77","name":"Robin","parts":[{"key":"plex:77","accounts":[{"service":"Plex","removed":"2026-05-04T00:00:00Z"}]}],"groups":[],"permissions":[],"removed":"2026-05-04T00:00:00Z"}]}`},
 		{"POST", "/api/people/link", `{"a":"x","b":"y"}`, 204, ""},
 		{"POST", "/api/people/link", `{"a":"x","b":"nobody"}`, 404, "Not Found"},
 		{"POST", "/api/people/link", "x", 400, "Bad Request"},

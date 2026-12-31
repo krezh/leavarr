@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 )
 
 // KnownPerson is a person with all their accounts.
@@ -13,6 +14,9 @@ type KnownPerson struct {
 	// Parts has the accounts that the services themselves link. More than one
 	// means that the parts were linked by hand.
 	Parts [][]NamedAccount
+	// Removed is when the last of their accounts was removed, or zero if they
+	// still have one.
+	Removed time.Time
 }
 
 // NamedAccount is one account of a person.
@@ -20,11 +24,58 @@ type NamedAccount struct {
 	Key string
 	// Name is empty if no service told it.
 	Name string
+	// Removed is when it was removed, or zero if it wasn't.
+	Removed time.Time
+}
+
+// AccountStatus is what a service says about an account.
+type AccountStatus struct {
+	Key string
+	// Removed is zero if the account is still there.
+	Removed time.Time
+}
+
+// removedOf returns when accounts were removed. One that is still there on
+// another server isn't removed.
+func removedOf(list []AccountStatus) map[string]time.Time {
+	removed := map[string]time.Time{}
+	for _, status := range list {
+		at, known := removed[status.Key]
+		switch {
+		case status.Removed.IsZero():
+			removed[status.Key] = time.Time{}
+		case !known || !at.IsZero() && status.Removed.After(at):
+			removed[status.Key] = status.Removed
+		}
+	}
+	maps.DeleteFunc(removed, func(_ string, at time.Time) bool { return at.IsZero() })
+	return removed
+}
+
+// setRemoved sets when the accounts and the person were removed. Requests don't
+// tell whether an account in Seerr is still there, so those don't count.
+func (p *KnownPerson) setRemoved(removed map[string]time.Time) {
+	var last time.Time
+	there := false
+	for _, part := range p.Parts {
+		for i := range part {
+			part[i].Removed = removed[part[i].Key]
+			if part[i].Removed.IsZero() && !strings.HasPrefix(part[i].Key, "seerr/") {
+				there = true
+			}
+			if part[i].Removed.After(last) {
+				last = part[i].Removed
+			}
+		}
+	}
+	if !there {
+		p.Removed = last
+	}
 }
 
 // People returns everyone with an account. Links are the accounts that were
-// linked by hand.
-func People(accounts, links []Account) []KnownPerson {
+// linked by hand, and removed has when accounts were removed.
+func People(accounts, links []Account, removed map[string]time.Time) []KnownPerson {
 	automatic, all := newPeople(accounts), newPeople(slices.Concat(accounts, links))
 	people := map[string]*KnownPerson{}
 	parts := map[string]int{}
@@ -41,10 +92,11 @@ func People(accounts, links []Account) []KnownPerson {
 			person.Parts = append(person.Parts, nil)
 		}
 		part := &person.Parts[parts[root]]
-		*part = append(*part, NamedAccount{key, all.own[key]})
+		*part = append(*part, NamedAccount{Key: key, Name: all.own[key]})
 	}
 	list := make([]KnownPerson, 0, len(people))
 	for _, person := range people {
+		person.setRemoved(removed)
 		list = append(list, *person)
 	}
 	slices.SortFunc(list, func(a, b KnownPerson) int {

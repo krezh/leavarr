@@ -23,10 +23,11 @@ func (l *Loader) People(ctx context.Context) ([]media.KnownPerson, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var accounts []media.Account
+	var removed map[string]time.Time
 	if l.loaded != nil {
-		accounts = l.loaded.Accounts
+		accounts, removed = l.loaded.Accounts, l.loaded.Removed
 	}
-	return media.People(slices.Concat(accounts, signedIn), links), nil
+	return media.People(slices.Concat(accounts, signedIn), links, removed), nil
 }
 
 // Link makes the people with these two accounts one person.

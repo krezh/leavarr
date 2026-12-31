@@ -203,6 +203,8 @@ type Sources struct {
 	Torrents []Torrent
 	// Links lists accounts known to belong to the same person.
 	Links []Account
+	// Status tells which accounts were removed.
+	Status []AccountStatus
 	// Before is the last result, or nil if there is none.
 	Before *Snapshot
 	// At is when this was loaded, or zero for now.
@@ -305,6 +307,9 @@ type Snapshot struct {
 	people *people
 	// Accounts has every account that the services know.
 	Accounts []Account
+	// Removed is when accounts were removed, by their key. Rules still count what
+	// those people did.
+	Removed map[string]time.Time `json:",omitempty"`
 	// Former has the IDs that items on the media servers had before, by the key of
 	// the item, without those that it has now. The history of an episode has no
 	// IDs of its series.

@@ -90,7 +90,7 @@ func routes() map[string]service {
 		}},
 		"tracearr": {"Authorization", "Bearer " + Key, map[string]route{
 			"/api/v2/public/servers": {`{"tracearr_version":"3.0","data":[{"server_id":"s1","server_name":"Living room","server_type":"jellyfin"},{"server_id":"s2","server_name":"Upstairs","server_type":"plex"}]}`, ""},
-			"/api/v2/public/users":   {`{"data":[{"id":"u1","username":"alex-jf","plex_account_id":42,"accounts":[{"server_type":"jellyfin","external_user_id":"BBBB-2"}]},{"id":"u2","username":"alex"}],"meta":{"nextCursor":null}}`, ""},
+			"/api/v2/public/users":   {`{"data":[{"id":"u1","username":"alex-jf","plex_account_id":42,"accounts":[{"server_type":"jellyfin","external_user_id":"BBBB-2"}]},{"id":"u2","username":"alex"},{"id":"u3","username":"robin","plex_account_id":77,"accounts":[{"server_type":"plex","external_user_id":"77","removed_at":"2026-05-04T03:02:01Z"},{"server_type":"jellyfin","external_user_id":"CCCC-3","removed_at":"2026-06-05T04:03:02Z"}]}],"meta":{"nextCursor":null}}`, ""},
 			"/api/v2/public/history": {`{"data":[{"id":"p1","server_id":"s1","media_type":"movie","media_title":"Old Movie","year":2001,"rating_key":"aaaa1","percent_complete":20,"watched":false,"started_at":"` + isoAgo(200) + `","user":{"id":"u1","username":"alex-jf"}},
 				{"id":"p2","server_id":"s2","media_type":"movie","media_title":"Seen Movie","year":2002,"rating_key":"11","percent_complete":95,"watched":true,"started_at":"` + isoAgo(70) + `","user":{"id":"u1","username":"alex-jf"}},
 				{"id":"p3","server_id":"s2","media_type":"movie","media_title":"Gone Movie","year":1999,"rating_key":"999","percent_complete":95,"watched":true,"started_at":"` + isoAgo(5) + `","user":{"id":"u1","username":"alex-jf"}},

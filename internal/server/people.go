@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/krezh/leavarr/internal/media"
 	"github.com/krezh/leavarr/internal/services"
@@ -21,6 +22,8 @@ type person struct {
 	// have more permissions.
 	Groups      []string `json:"groups"`
 	Permissions []string `json:"permissions"`
+	// Removed is when the last of their accounts was removed.
+	Removed time.Time `json:"removed,omitzero"`
 }
 
 type group struct {
@@ -35,8 +38,9 @@ type accounts struct {
 }
 
 type account struct {
-	Service string `json:"service"`
-	Name    string `json:"name,omitempty"`
+	Service string    `json:"service"`
+	Name    string    `json:"name,omitempty"`
+	Removed time.Time `json:"removed,omitzero"`
 }
 
 func (s *server) people(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +65,7 @@ func (s *server) people(w http.ResponseWriter, r *http.Request) {
 	}
 	list := []person{}
 	for _, k := range known {
-		entry := person{ID: k.ID, Name: k.Name, Groups: []string{}, Permissions: []string{}}
+		entry := person{ID: k.ID, Name: k.Name, Groups: []string{}, Permissions: []string{}, Removed: k.Removed}
 		keys := keysOf(k)
 		for _, g := range stored {
 			if inGroup(keys, g) {
@@ -76,7 +80,7 @@ func (s *server) people(w http.ResponseWriter, r *http.Request) {
 		for _, part := range k.Parts {
 			group := accounts{Key: part[0].Key}
 			for _, a := range part {
-				group.Accounts = append(group.Accounts, account{s.serviceOf(a.Key), a.Name})
+				group.Accounts = append(group.Accounts, account{s.serviceOf(a.Key), a.Name, a.Removed})
 			}
 			entry.Parts = append(entry.Parts, group)
 		}
@@ -88,7 +92,7 @@ func (s *server) people(w http.ResponseWriter, r *http.Request) {
 			}
 			if user != nil {
 				key := discordKey + user.ID
-				entry.Parts = append(entry.Parts, accounts{key, []account{{s.serviceOf(key), user.Name}}})
+				entry.Parts = append(entry.Parts, accounts{key, []account{{Service: s.serviceOf(key), Name: user.Name}}})
 			}
 		}
 		list = append(list, entry)

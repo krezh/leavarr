@@ -169,7 +169,7 @@ func BuildWithConflicts(src Sources) (*Snapshot, map[string]map[string]Correctio
 		}
 	}
 
-	snapshot := &Snapshot{Covered: src.Covered, HasTorrents: src.HasTorrents, Libraries: src.Libraries, Accounts: accounts}
+	snapshot := &Snapshot{Covered: src.Covered, HasTorrents: src.HasTorrents, Libraries: src.Libraries, Accounts: accounts, Removed: removedOf(src.Status)}
 	snapshot.setFormer(src.Before, listed)
 	byRoot := snapshot.setPast(src.Before, titles, doubles)
 	at := src.At

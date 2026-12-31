@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -175,8 +176,9 @@ func loadTracearr(ctx context.Context, name string, connection config.Connection
 		Username      string `json:"username"`
 		PlexAccountID text   `json:"plex_account_id"`
 		Accounts      []struct {
-			Type string `json:"server_type"`
-			ID   string `json:"external_user_id"`
+			Type    string `json:"server_type"`
+			ID      string `json:"external_user_id"`
+			Removed string `json:"removed_at"`
 		} `json:"accounts"`
 	}
 	err = tracearrList(ctx, c, "users", url.Values{"include_removed": {"true"}}, func(users []user, _ string) error {
@@ -185,14 +187,36 @@ func loadTracearr(ctx context.Context, name string, connection config.Connection
 			if u.PlexAccountID.int() > 0 {
 				account.Keys = append(account.Keys, "plex:"+string(u.PlexAccountID))
 			}
+			// What belongs to all accounts is removed with the last one.
+			whole := slices.Clone(account.Keys)
+			var last time.Time
+			there := len(u.Accounts) == 0
 			for _, a := range u.Accounts {
+				removed := date(a.Removed)
+				there = there || removed.IsZero()
+				if removed.After(last) {
+					last = removed
+				}
+				key := ""
 				switch {
 				case a.ID == "":
 				case a.Type == "jellyfin":
-					account.Keys = append(account.Keys, "jellyfin:"+plainID(a.ID))
+					key = "jellyfin:" + plainID(a.ID)
 				case a.Type == "plex" && a.ID != "0" && a.ID != "1":
-					account.Keys = append(account.Keys, "plex:"+a.ID)
+					key = "plex:" + a.ID
 				}
+				if key == "" {
+					continue
+				}
+				account.Keys = append(account.Keys, key)
+				p.status = append(p.status, media.AccountStatus{Key: key, Removed: removed})
+				whole = slices.DeleteFunc(whole, func(k string) bool { return k == key })
+			}
+			if there {
+				last = time.Time{}
+			}
+			for _, key := range whole {
+				p.status = append(p.status, media.AccountStatus{Key: key, Removed: last})
 			}
 			p.links = append(p.links, account)
 		}

@@ -24,10 +24,23 @@ func TestPeople(t *testing.T) {
 			t.Fatal(err)
 		}
 		var texts []string
+		gone := 0
+		defer func() {
+			if gone != 1 {
+				t.Errorf("%s: %d people were removed, want 1", step, gone)
+			}
+		}()
 		for _, person := range people {
 			var parts []string
 			for _, part := range person.Parts {
 				parts = append(parts, strings.Join(keysOf(part), " "))
+			}
+			if !person.Removed.IsZero() {
+				if text := strings.Join(parts, " + ") + person.Removed.Format(" 2006-01-02"); text != "jellyfin:cccc3 plex:77 tracearr/main:u3 2026-06-05" {
+					t.Errorf("%s: removed %s", step, text)
+				}
+				gone++
+				continue
 			}
 			texts = append(texts, strings.Join(parts, " + "))
 		}

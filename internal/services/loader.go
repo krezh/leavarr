@@ -31,6 +31,7 @@ type part struct {
 	requests  []media.Request
 	torrents  []media.Torrent
 	links     []media.Account
+	status    []media.AccountStatus
 	watch     []watchSource
 	warnings  []string
 }
@@ -676,6 +677,7 @@ func combine(connections []config.NamedConnection, parts []*part) (media.Sources
 		src.Requests = append(src.Requests, p.requests...)
 		src.Torrents = append(src.Torrents, p.torrents...)
 		src.Links = append(src.Links, p.links...)
+		src.Status = append(src.Status, p.status...)
 		for _, source := range p.watch {
 			server := findServer(source, p.watch, connections)
 			if server == "" {

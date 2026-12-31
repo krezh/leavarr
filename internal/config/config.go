@@ -32,6 +32,8 @@ type Config struct {
 	LoadEvery   string       `yaml:"load_every"`
 	Connections Connections  `yaml:"connections"`
 	Rules       []rules.Rule `yaml:"rules"`
+	// Ignored describes the settings in the file that Leavarr doesn't know.
+	Ignored []string `yaml:"-"`
 }
 
 // Database is the PostgreSQL database that keeps all data.
@@ -161,10 +163,11 @@ func Load(path string) (*Config, error) {
 // Parse validates the content of a config file. It returns an *Error if the
 // content is invalid.
 func Parse(data []byte) (*Config, error) {
-	var cfg Config
-	if err := load(data, &cfg); err != nil {
+	cfg, ignored, err := load[Config](data)
+	if err != nil {
 		return nil, err
 	}
+	cfg.Ignored = ignored
 	var problems []string
 	if cfg.Database.URL == (SecretRef{}) {
 		problems = append(problems, "database: url is missing")
@@ -193,29 +196,40 @@ func Parse(data []byte) (*Config, error) {
 	problems = append(problems, cfg.Connections.validate()...)
 	problems = append(problems, rules.Validate(cfg.Rules, cfg.Connections.Names())...)
 	if len(problems) > 0 {
-		return nil, &Error{Problems: problems}
+		return nil, &Error{Problems: append(ignored, problems...)}
 	}
-	return &cfg, nil
+	return cfg, nil
 }
 
 // ParseRule validates a single rule that is used together with the others.
 // Connections has the full names of the configured connections.
 func ParseRule(data []byte, others []rules.Rule, connections []string) (*rules.Rule, error) {
-	var rule rules.Rule
-	if err := load(data, &rule); err != nil {
+	rule, ignored, err := load[rules.Rule](data)
+	if err != nil {
 		return nil, err
 	}
-	if problems := rules.Validate(append(others[:len(others):len(others)], rule), connections); len(problems) > 0 {
+	problems := append(ignored, rules.Validate(append(others[:len(others):len(others)], *rule), connections)...)
+	if len(problems) > 0 {
 		return nil, &Error{Problems: problems}
 	}
-	return &rule, nil
+	return rule, nil
 }
 
-func load(data []byte, out any) error {
-	if err := yaml.Load(data, out, yaml.WithKnownFields()); err != nil {
-		return &Error{Problems: loadProblems(err)}
+// load also returns the unknown settings that it ignored.
+func load[T any](data []byte) (content *T, ignored []string, err error) {
+	content = new(T)
+	if err := yaml.Load(data, content, yaml.WithKnownFields()); err != nil {
+		problems, harmless := loadProblems(err)
+		if !harmless {
+			return nil, nil, &Error{Problems: problems}
+		}
+		ignored, content = problems, new(T)
+		if err := yaml.Load(data, content); err != nil {
+			problems, _ := loadProblems(err)
+			return nil, nil, &Error{Problems: problems}
+		}
 	}
-	return nil
+	return content, ignored, nil
 }
 
 func (c *Connections) validate() []string {

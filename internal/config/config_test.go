@@ -136,8 +136,7 @@ func TestParseProblems(t *testing.T) {
 			"webhooks: number 3: url is missing",
 			"webhooks: number 3: send is missing",
 		}},
-		{"unknown setting", "conections: {}\n", []string{`line 1: unknown setting "conections"`}},
-		{"unknown kind", onlyRoot + "  sonar: []\n", []string{`line 2: unknown setting "sonar"`}},
+		{"unknown setting and a mistake", "databse: {}\n", []string{`line 1: unknown setting "databse"`, "database: url is missing"}},
 		{"wrong type", onlyRoot + "  plex: hunter2\n", []string{"line 2: " + badType}},
 		{"list item of wrong type", onlyRoot + "  plex:\n    - hunter2\n", []string{"line 3: " + badType}},
 
@@ -196,6 +195,53 @@ connections:
 				t.Errorf("error contains a value from the file: %v", err)
 			}
 		})
+	}
+}
+
+func TestUnknownSettings(t *testing.T) {
+	const text = `database: { url: { env: DB } }
+conections: {}
+connections:
+  qbittorrent: [{ name: hunter2 }]
+  plex: [{ name: main, url: "http://plex", api_key: { env: A } }]
+  radarr: [{ name: main, url: "http://radarr", api_key: { env: B }, colour: red }]
+rules:
+  - name: One
+    for: movies
+    servers: [plex/main]
+    libraries: { include: ["*"] }
+    manager: radarr/main
+    grace_period: 60d
+    missing_watch_data: skip
+    not_in_manager: skip
+    still_seeding: ignore
+    steps: [delete]
+    when: { field: added, is: older_than, value: 1y }
+`
+	cfg, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`line 2: unknown setting "conections"`, `line 4: unknown setting "qbittorrent"`,
+		`line 6: unknown setting "colour"`, `line 16: unknown setting "still_seeding"`,
+	}
+	if !slices.Equal(cfg.Ignored, want) {
+		t.Errorf("ignored = %q, want %q", cfg.Ignored, want)
+	}
+	if len(cfg.Rules) != 1 || cfg.Rules[0].When.Value != "1y" || !slices.Equal(cfg.Connections.Names(), []string{"plex/main", "radarr/main"}) {
+		t.Errorf("config = %+v", cfg)
+	}
+
+	// What a rule covers must be exactly what the file says.
+	for setting, replace := range map[string][2]string{
+		"exlude": {`include: ["*"]`, `include: ["*"], exlude: [Kids]`},
+		"never":  {"when: { field: added, is: older_than, value: 1y }", "when: { all: [{ field: added, is: older_than, value: 1y }], never: { field: monitored, is: equals, value: true } }"},
+	} {
+		_, err := Parse([]byte(strings.Replace(text, replace[0], replace[1], 1)))
+		if err == nil || !strings.Contains(err.Error(), "unknown setting \""+setting+"\"") {
+			t.Errorf("%s: %v", setting, err)
+		}
 	}
 }
 

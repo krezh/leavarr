@@ -62,7 +62,14 @@ func loadConfig() (*config.Config, error) {
 	if path == "" {
 		return nil, errors.New("LEAVARR_CONFIG must be the path of the config file")
 	}
-	return config.Load(path)
+	cfg, err := config.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, setting := range cfg.Ignored {
+		slog.Warn("ignoring a setting in the config", "problem", setting)
+	}
+	return cfg, nil
 }
 
 func restorePosters(ctx context.Context) error {

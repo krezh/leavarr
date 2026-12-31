@@ -3,10 +3,14 @@ package config
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/krezh/leavarr/internal/rules"
 )
 
 // safeError is a message that contains no values from the config file.
@@ -14,21 +18,31 @@ type safeError string
 
 func (e safeError) Error() string { return string(e) }
 
-var unknownField = regexp.MustCompile(`^field (.+) not found in type \S+$`)
+var unknownField = regexp.MustCompile(`^field (.+) not found in type (\S+)$`)
+
+// strictTypes decide what a rule covers. Without a misspelled setting in them, a
+// rule could remove more than it should.
+var strictTypes = []string{
+	reflect.TypeFor[rules.Libraries]().String(),
+	reflect.TypeFor[rules.Condition]().String(),
+}
 
 // loadProblems describes YAML errors without the values the library quotes.
-func loadProblems(err error) []string {
+// Harmless is true if they are only unknown settings that can be ignored.
+func loadProblems(err error) (problems []string, harmless bool) {
 	if list, ok := errors.AsType[*yaml.LoadErrors](err); ok {
-		problems := make([]string, 0, len(list.Errors))
+		harmless = true
 		for _, e := range list.Errors {
 			problems = append(problems, atLine(e.Mark.Line, describe(e)))
+			match := unknownField.FindStringSubmatch(e.Message)
+			harmless = harmless && match != nil && !slices.Contains(strictTypes, match[2])
 		}
-		return problems
+		return problems, harmless
 	}
 	if single, ok := errors.AsType[*yaml.LoadError](err); ok {
-		return []string{atLine(single.Mark.Line, "not valid YAML")}
+		return []string{atLine(single.Mark.Line, "not valid YAML")}, false
 	}
-	return []string{"not valid YAML"}
+	return []string{"not valid YAML"}, false
 }
 
 func describe(e *yaml.LoadError) string {

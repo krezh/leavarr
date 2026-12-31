@@ -45,6 +45,7 @@ connections:
   radarr:
     - { name: main, url: "http://radarr:7878", api_key: hunter2 }
 `)
+	unknown := write("unknown.yaml", "database: { url: { env: LEAVARR_TEST_UNSET } }\nload_evry: hunter2\n")
 	missing := filepath.Join(dir, "missing.yaml")
 
 	for name, test := range map[string]struct {
@@ -62,6 +63,7 @@ connections:
 			invalid + ": load_every must be a length of time such as 2h or 1d\n",
 			invalid + ": radarr \"main\": url must look like http://host:port\n",
 		}},
+		"unknown setting":  {args: []string{"check", unknown}, stderr: []string{unknown + ": warning: line 2: unknown setting \"load_evry\"\n"}},
 		"misplaced secret": {args: []string{"check", misplaced}, code: exitInvalid, stderr: []string{misplaced + ": line 5: "}},
 		"no such file":     {args: []string{"check", missing}, code: exitInvalid, stderr: []string{"missing.yaml"}},
 		"no file given":    {args: []string{"check"}, code: exitUsage, stderr: []string{usage}},

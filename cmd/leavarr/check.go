@@ -50,7 +50,7 @@ func command(args []string, defaultPath string, stdout, stderr io.Writer) int {
 		_, _ = io.WriteString(stderr, usage)
 		return exitUsage
 	}
-	_, err := config.Load(path)
+	cfg, err := config.Load(path)
 	if invalid, ok := errors.AsType[*config.Error](err); ok {
 		for _, problem := range invalid.Problems {
 			_, _ = fmt.Fprintf(stderr, "%s: %s\n", path, problem)
@@ -60,6 +60,12 @@ func command(args []string, defaultPath string, stdout, stderr io.Writer) int {
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return exitInvalid
+	}
+	if len(cfg.Ignored) > 0 {
+		for _, setting := range cfg.Ignored {
+			_, _ = fmt.Fprintf(stderr, "%s: warning: %s\n", path, setting)
+		}
+		return exitValid
 	}
 	_, _ = fmt.Fprintf(stdout, "%s: no mistakes found\n", path)
 	return exitValid

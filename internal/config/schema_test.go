@@ -121,6 +121,10 @@ time_left_icon: { servers: [plex/main], show_before: 30d, position: top_left, te
 	if text := icon("Leaves {date}", "{left}"); validate(t, text) != nil {
 		t.Error("the schema doesn't accept an icon")
 	}
+	// Leavarr ignores it, but an editor points it out.
+	if validate(t, valid+"\nload_evry: 2h") == nil {
+		t.Error("the schema accepts an unknown setting")
+	}
 	for name, text := range map[string]string{
 		"icon without removal":    icon("removal: { max_titles: 5, max_size: 500 GB }", ""),
 		"icon server":             icon("plex/main", "radarr/main"),
@@ -130,7 +134,6 @@ time_left_icon: { servers: [plex/main], show_before: 30d, position: top_left, te
 		"icon color":              icon("#b3261e", "red"),
 		"icon period":             icon("30d", "0d"),
 		"no database":             "load_every: 2h",
-		"unknown setting":         valid + "\nload_evry: 2h",
 		"secret as text":          "database: { url: hunter2 }",
 		"secret from two":         "database: { url: { env: DB, file: /db } }",
 		"secret path":             "database: { url: { file: db } }",

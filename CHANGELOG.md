@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/krezh/leavarr/compare/0.1.5...0.1.6) (2026-12-31)
+
+
+### Bug Fixes
+
+* only warn about unknown settings ([f8444fb](https://github.com/krezh/leavarr/commit/f8444fb1515664cf8062f0dbe85f8e388d7795d1))
+
 ## [0.1.5](https://github.com/krezh/leavarr/compare/0.1.4...0.1.5) (2026-12-31)
 
 

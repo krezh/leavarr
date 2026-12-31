@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.5](https://github.com/krezh/leavarr/compare/0.1.4...0.1.5) (2026-12-31)
+
+
+### Features
+
+* list removed people apart from the others ([b034d5d](https://github.com/krezh/leavarr/commit/b034d5d560698af1426c9fdae713ae14b6ea8686))
+* prepare the small posters after each load ([1fa242f](https://github.com/krezh/leavarr/commit/1fa242feb210d745f1d68abfffedd914b55baf2a))
+* remove qBittorrent support ([1872a83](https://github.com/krezh/leavarr/commit/1872a835d1a7fcd529ff3f964c9c5d634e65e0cf))
+
+
+### Performance Improvements
+
+* don't load the import history without a torrent client ([f830b87](https://github.com/krezh/leavarr/commit/f830b87a6a9dc73850ac759907a544c9d23d6d8d))
+
 ## [0.1.4](https://github.com/krezh/leavarr/compare/0.1.3...0.1.4) (2026-12-31)
 
 

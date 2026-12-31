@@ -2340,6 +2340,12 @@
                     "description": "Change its quality profile in Sonarr or Radarr.",
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "tag_while_waiting": {
+                    "description": "Give it this tag in Sonarr or Radarr while it waits. Conditions don't see the tag.",
+                    "pattern": "^[a-z0-9-]+$",
+                    "patternErrorMessage": "A tag may only have lowercase letters, numbers and -.",
+                    "type": "string"
                   }
                 },
                 "type": "object"

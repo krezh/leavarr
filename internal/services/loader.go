@@ -536,10 +536,33 @@ func (l *Loader) fetch(ctx context.Context, parts []*part) map[int]error {
 	return failed
 }
 
+// splitTags separates the tags that rules give titles while they wait.
+func splitTags(managed []media.ManagedItem, list []rules.Rule) {
+	waiting := map[string]bool{}
+	for i := range list {
+		for _, tag := range list[i].WaitingTags() {
+			waiting[tag] = true
+		}
+	}
+	for i := range managed {
+		item := &managed[i]
+		var others []string
+		for _, tag := range item.Tags {
+			if waiting[strings.ToLower(tag)] {
+				item.WaitingTags = append(item.WaitingTags, strings.ToLower(tag))
+			} else {
+				others = append(others, tag)
+			}
+		}
+		item.Tags = others
+	}
+}
+
 // use combines the parts and replaces the last result. The state says how they
 // were loaded.
 func (l *Loader) use(ctx context.Context, parts []*part, failed map[int]error, state State) error {
 	sources, warnings := combine(l.connections, parts)
+	splitTags(sources.Managed, l.rules)
 	l.mu.Lock()
 	sources.Before = cmp.Or(l.loaded, l.former)
 	l.mu.Unlock()

@@ -22,18 +22,20 @@ func TestSteps(t *testing.T) {
 		"{ add_to_collection: ' ' }": "add_to_collection needs a value",
 		"{ delete: hunter2 }":        "delete takes no value",
 		"{ add_tag: Hunter2 }":       "lowercase",
+		"{ tag_while_waiting: a b }": "tag_while_waiting may only have lowercase",
+		"tag_while_waiting":          "tag_while_waiting needs a value",
 		"{ set_quality_profile: hunter2 }, { set_quality_profile: b }": "only be there once",
 	} {
 		if _, err := parse(steps); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(strings.ToLower(err.Error()), "hunter2") {
 			t.Errorf("%s: %v", steps, err)
 		}
 	}
-	list, err := parse("{ add_to_collection: Leaving soon }, show_time_left, { set_quality_profile: HD }, { add_tag: old }, add_import_exclusion")
+	list, err := parse("{ add_to_collection: Leaving soon }, { tag_while_waiting: leaving }, show_time_left, { set_quality_profile: HD }, { add_tag: old }, add_import_exclusion")
 	if err != nil {
 		t.Fatal(err)
 	}
 	overview := list[0].Overview()
-	if want := []rules.Step{{Kind: "add_to_collection", Text: "Show in the collection Leaving soon"}, {Kind: "show_time_left", Text: "Show the time left on its poster"}}; !slices.Equal(overview.Before, want) {
+	if want := []rules.Step{{Kind: "add_to_collection", Text: "Show in the collection Leaving soon"}, {Kind: "tag_while_waiting", Text: "Add the tag leaving in Radarr"}, {Kind: "show_time_left", Text: "Show the time left on its poster"}}; !slices.Equal(overview.Before, want) {
 		t.Errorf("before = %+v", overview.Before)
 	}
 	if want := []rules.Step{

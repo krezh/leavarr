@@ -14,13 +14,14 @@ import (
 // The steps that happen while a title still waits.
 const (
 	AddToCollection = "add_to_collection"
+	TagWhileWaiting = "tag_while_waiting"
 	ShowTimeLeft    = "show_time_left"
 )
 
 // The steps that need a value, with an example of it.
-var valuedSteps = map[string]string{SetProfile: "HD", AddTag: "leavarr", AddToCollection: "Leaving soon"}
+var valuedSteps = map[string]string{SetProfile: "HD", AddTag: "leavarr", AddToCollection: "Leaving soon", TagWhileWaiting: "leaving"}
 
-var steps = []string{Delete, RemoveFromSeerr, AddExclusion, SetProfile, AddTag, AddToCollection, ShowTimeLeft}
+var steps = []string{Delete, RemoveFromSeerr, AddExclusion, SetProfile, AddTag, AddToCollection, TagWhileWaiting, ShowTimeLeft}
 
 // partSteps has the steps that work for a part of a series. The others change
 // the whole series, and episodes have no poster.
@@ -79,6 +80,10 @@ func (r *Rule) valuesOf(step string) []string {
 // Collections returns the collections that have the titles while they wait.
 func (r *Rule) Collections() []string { return r.valuesOf(AddToCollection) }
 
+// WaitingTags returns the tags that the titles have in Sonarr or Radarr while
+// they wait.
+func (r *Rule) WaitingTags() []string { return r.valuesOf(TagWhileWaiting) }
+
 // ShowsTimeLeft reports whether posters show when the titles leave.
 func (r *Rule) ShowsTimeLeft() bool { return r.has(ShowTimeLeft) }
 
@@ -105,8 +110,8 @@ func (r *Rule) validateSteps() []string {
 			add(fmt.Sprintf("the step %s needs a value, such as { %s: %s }", step.Name, step.Name, example))
 		case !valued && step.Value != "":
 			add(fmt.Sprintf("the step %s takes no value", step.Name))
-		case step.Name == AddTag && !tagPattern.MatchString(step.Value):
-			add("the step add_tag may only have lowercase letters, numbers and -")
+		case (step.Name == AddTag || step.Name == TagWhileWaiting) && !tagPattern.MatchString(step.Value):
+			add("the step " + step.Name + " may only have lowercase letters, numbers and -")
 		}
 	}
 	if len(r.valuesOf(SetProfile)) > 1 {
@@ -127,6 +132,10 @@ func (r *Rule) steps() (before, after []Step) {
 	for _, step := range r.Steps {
 		if step.Name == AddToCollection {
 			before = append(before, Step{step.Name, "Show in the collection " + step.Value})
+			continue
+		}
+		if step.Name == TagWhileWaiting {
+			before = append(before, Step{step.Name, tagText(step.Value, manager)})
 			continue
 		}
 		if step.Name == ShowTimeLeft {

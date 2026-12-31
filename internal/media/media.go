@@ -91,13 +91,16 @@ type ManagedItem struct {
 	Downloaded       time.Time
 	LastEpisodeAdded time.Time
 	// NextEpisode is when the next monitored episode airs, if it is known.
-	NextEpisode    time.Time
-	Released       time.Time
-	Size           int64
-	Resolution     string
-	Genres         []string
-	Rating         float64
-	Tags           []string
+	NextEpisode time.Time
+	Released    time.Time
+	Size        int64
+	Resolution  string
+	Genres      []string
+	Rating      float64
+	Tags        []string
+	// WaitingTags has the tags that rules only give titles while they wait. They
+	// aren't among the others, so that they don't change what a rule matches.
+	WaitingTags    []string `json:",omitempty"`
 	QualityProfile string
 	Monitored      bool
 	Status         string

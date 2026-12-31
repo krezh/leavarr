@@ -146,6 +146,7 @@ export const stepLabels: Record<string, { label: string; value?: string }> = {
     label: "Show in the collection",
     value: "Name of the collection",
   },
+  tag_while_waiting: { label: "Add the tag while it waits", value: "Tag" },
   show_time_left: { label: "Show the time left on the poster" },
   delete: { label: "Delete it with its files" },
   remove_from_seerr: { label: "Remove it from Seerr" },
@@ -159,7 +160,7 @@ export const stepLabels: Record<string, { label: string; value?: string }> = {
 
 // Whether a step happens while the titles wait.
 export const isEarly = (step: string) =>
-  step === "add_to_collection" || step === "show_time_left";
+  ["add_to_collection", "tag_while_waiting", "show_time_left"].includes(step);
 
 type Operand =
   | "none"
@@ -649,7 +650,9 @@ export function needs(draft: Draft, taken: string[], blocks: Blocks): Need[] {
     "The rest of a step",
   );
   need(
-    has("add_tag").some(({ value }) => /[^a-z0-9-]/.test(value.trim())),
+    has("add_tag", "tag_while_waiting").some(({ value }) =>
+      /[^a-z0-9-]/.test(value.trim()),
+    ),
     "A tag with only lowercase letters, numbers and -",
   );
   need(

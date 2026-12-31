@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,7 +29,8 @@ type collection struct {
 
 // collect puts the titles that wait to leave in the collections of their rules,
 // and takes out those that don't leave any more. It never takes out what
-// someone else put there. It returns what went wrong.
+// someone else put there. Tags in Sonarr and Radarr work the same way. It
+// returns what went wrong.
 func (r *Remover) collect(ctx context.Context, state State, now time.Time) ([]string, error) {
 	recorded, err := r.store.Collected(ctx)
 	if err != nil {
@@ -51,10 +53,13 @@ func (r *Remover) collect(ctx context.Context, state State, now time.Time) ([]st
 		for _, item := range title.Library {
 			items[media.Collected{Server: item.Server, Item: item.ID}] = listed{item, title.Keys()}
 		}
+		for _, item := range title.Managed {
+			items[media.Collected{Server: item.Manager, Item: strconv.Itoa(item.ID)}] = listed{media.LibraryItem{Collections: slices.Concat(item.Tags, item.WaitingTags)}, title.Keys()}
+		}
 		for i := range r.loader.rules {
 			rule := &r.loader.rules[i]
-			names := rule.Collections()
-			if len(names) == 0 {
+			names, tags := rule.Collections(), rule.WaitingTags()
+			if len(names)+len(tags) == 0 {
 				continue
 			}
 			match, ok := rule.Check(title, state.Snapshot, now)
@@ -64,6 +69,15 @@ func (r *Remover) collect(ctx context.Context, state State, now time.Time) ([]st
 			for _, item := range match.Items {
 				for _, name := range names {
 					want[media.Collected{Server: item.Server, Collection: name, Item: item.ID}] = true
+				}
+			}
+			if len(tags) == 0 {
+				continue
+			}
+			// If a part of it stays, the tag would be wrong for that.
+			if plan := rule.Plan(title, state.Snapshot, now); plan != nil && plan.Managed != nil && plan.Whole {
+				for _, tag := range tags {
+					want[media.Collected{Server: plan.Managed.Manager, Collection: tag, Item: strconv.Itoa(plan.Managed.ID)}] = true
 				}
 			}
 		}
@@ -113,18 +127,31 @@ func (r *Remover) collect(ctx context.Context, state State, now time.Time) ([]st
 					if ctx.Err() != nil {
 						return ctx.Err()
 					}
-					slog.Error("can't change a collection", "collection", at.name, "server", at.server, "error", err)
-					problems = append(problems, fmt.Sprintf("The collection %s on %s: %s", at.name, media.ServiceName(at.server), err))
+					what := fmt.Sprintf("collection %s on %s", at.name, media.ServiceName(at.server))
+					if isManager(at.server) {
+						what = fmt.Sprintf("tag %s in %s", at.name, media.ServiceName(at.server))
+					}
+					slog.Error("can't change the "+what, "error", err)
+					problems = append(problems, fmt.Sprintf("The %s: %s", what, err))
 					break
 				}
 			}
 		}
 		return nil
 	}
-	if err := apply(add, r.addTo); err != nil {
+	either := func(tags, collections func(context.Context, collection, []media.Owned) error) func(context.Context, collection, []media.Owned) error {
+		return func(ctx context.Context, at collection, list []media.Owned) error {
+			if isManager(at.server) {
+				return tags(ctx, at, list)
+			}
+			return collections(ctx, at, list)
+		}
+	}
+	if err := apply(add, either(r.tagTitles, r.addTo)); err != nil {
 		return nil, err
 	}
-	return problems, apply(remove, r.takeFrom)
+	err = apply(remove, either(r.untagTitles, r.takeFrom))
+	return problems, err
 }
 
 func sortedKeys(changes map[collection][]media.Owned) []collection {

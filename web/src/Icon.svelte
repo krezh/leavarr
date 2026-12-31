@@ -30,6 +30,7 @@
       "M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
     ],
     add_tag: ["M4 4h8l9 9-8 8-9-9z", "M8 8h.01"],
+    tag_while_waiting: ["M4 4h8l9 9-8 8-9-9z", "M8 8h.01"],
     add_to_collection: ["M4 8h16v12H4z", "M6 4h12"],
     show_time_left: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0", "M12 7v5l3 2"],
     remove_torrent: ["M12 4v12M7 11l5 5 5-5M5 20h14"],

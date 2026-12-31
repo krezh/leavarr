@@ -395,13 +395,13 @@ func (r *Remover) checkInSeerr(ctx context.Context, removal media.Removal) error
 	return err
 }
 
-// edit changes settings of a movie or series in its manager.
-func (c *client) edit(ctx context.Context, kind string, id int, changes map[string]any) error {
+// edit changes settings of movies or series in their manager.
+func (c *client) edit(ctx context.Context, kind string, titles []int, changes map[string]any) error {
 	path, ids := "/api/v3/movie/editor", "movieIds"
 	if kind == "sonarr" {
 		path, ids = "/api/v3/series/editor", "seriesIds"
 	}
-	body := map[string]any{ids: []int{id}}
+	body := map[string]any{ids: titles}
 	maps.Copy(body, changes)
 	return c.send(ctx, http.MethodPut, path, body)
 }
@@ -416,33 +416,52 @@ func (c *client) setProfile(ctx context.Context, kind string, id int, name strin
 	}
 	for _, profile := range profiles {
 		if strings.EqualFold(profile.Name, name) {
-			return c.edit(ctx, kind, id, map[string]any{"qualityProfileId": profile.ID})
+			return c.edit(ctx, kind, []int{id}, map[string]any{"qualityProfileId": profile.ID})
 		}
 	}
 	return errors.New("there is no such quality profile")
 }
 
-func (c *client) addTag(ctx context.Context, kind string, id int, label string) error {
-	type tag struct {
-		ID    int    `json:"id,omitempty"`
-		Label string `json:"label"`
-	}
-	var tags []tag
+type arrTag struct {
+	ID    int    `json:"id,omitempty"`
+	Label string `json:"label"`
+}
+
+// findTag returns the ID of a tag, or 0 if there is none.
+func (c *client) findTag(ctx context.Context, label string) (int, error) {
+	var tags []arrTag
 	if err := c.get(ctx, "/api/v3/tag", nil, &tags); err != nil {
+		return 0, err
+	}
+	for _, tag := range tags {
+		if strings.EqualFold(tag.Label, label) {
+			return tag.ID, nil
+		}
+	}
+	return 0, nil
+}
+
+// needTag returns the ID of a tag, which it creates if there is none.
+func (c *client) needTag(ctx context.Context, label string) (int, error) {
+	if id, err := c.findTag(ctx, label); err != nil || id != 0 {
+		return id, err
+	}
+	var added arrTag
+	if err := c.post(ctx, "/api/v3/tag", arrTag{Label: label}, &added); err != nil {
+		return 0, err
+	}
+	if added.ID == 0 {
+		return 0, errors.New("the new tag has no ID")
+	}
+	return added.ID, nil
+}
+
+func (c *client) addTag(ctx context.Context, kind string, id int, label string) error {
+	tag, err := c.needTag(ctx, label)
+	if err != nil {
 		return err
 	}
-	index := slices.IndexFunc(tags, func(t tag) bool { return strings.EqualFold(t.Label, label) })
-	if index < 0 {
-		var added tag
-		if err := c.post(ctx, "/api/v3/tag", tag{Label: label}, &added); err != nil {
-			return err
-		}
-		if added.ID == 0 {
-			return errors.New("the new tag has no ID")
-		}
-		tags, index = []tag{added}, 0
-	}
-	return c.edit(ctx, kind, id, map[string]any{"tags": []int{tags[index].ID}, "applyTags": "add"})
+	return c.edit(ctx, kind, []int{id}, map[string]any{"tags": []int{tag}, "applyTags": "add"})
 }
 
 // exclude keeps import lists from adding the title again. Adding it twice is an

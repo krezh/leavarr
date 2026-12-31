@@ -21,13 +21,13 @@ func (b *bench) expectTagged(name string, want ...int) {
 }
 
 func TestTagWhileWaiting(t *testing.T) {
-	b := newBench(t, plenty, "steps=tag_while_waiting:leaving,delete", "still_seeding=ignore")
+	b := newBench(t, plenty, "steps=tag_while_waiting,delete", "still_seeding=ignore")
 	b.loader.rules = b.loader.rules[:1]
 	b.store.paused = true
 	b.load()
 	b.expectTagged("radarr", 2, 3)
 	b.load()
-	b.expect(`radarr POST /api/v3/tag {"label":"leaving"}`, `radarr PUT /api/v3/movie/editor {"applyTags":"add","movieIds":[2,3],"tags":[50]}`)
+	b.expect(`radarr POST /api/v3/tag {"label":"leavarr-movies"}`, `radarr PUT /api/v3/movie/editor {"applyTags":"add","movieIds":[2,3],"tags":[50]}`)
 
 	// Someone gave this one the tag, so it keeps it.
 	b.services.Tag("radarr", newTag, 1)
@@ -36,7 +36,7 @@ func TestTagWhileWaiting(t *testing.T) {
 	b.services.Break("radarr PUT")
 	b.load()
 	b.expectTagged("radarr", 1, 2, 3)
-	if status, err := b.remover.Status(t.Context()); err != nil || len(status.Problems) != 1 || !strings.Contains(status.Problems[0], "The tag leaving in Radarr") {
+	if status, err := b.remover.Status(t.Context()); err != nil || len(status.Problems) != 1 || !strings.Contains(status.Problems[0], "The tag leavarr-movies in Radarr") {
 		t.Errorf("status = %+v, %v", status, err)
 	}
 	b.services.Break("")
@@ -53,7 +53,7 @@ func TestTagWhileWaiting(t *testing.T) {
 }
 
 func TestTagSeriesWhileWaiting(t *testing.T) {
-	b := newBench(t, plenty, "steps=tag_while_waiting:leaving,delete")
+	b := newBench(t, plenty, "steps=tag_while_waiting,delete")
 	b.loader.rules = b.loader.rules[1:]
 	b.store.paused = true
 	b.load()
@@ -76,7 +76,7 @@ func TestTagSeriesWhileWaiting(t *testing.T) {
 
 // If the answer is unclear, Leavarr still takes the tag off later.
 func TestTagUnclear(t *testing.T) {
-	b := newBench(t, plenty, "steps=tag_while_waiting:leaving,delete", "still_seeding=ignore")
+	b := newBench(t, plenty, "steps=tag_while_waiting,delete", "still_seeding=ignore")
 	b.loader.rules = b.loader.rules[:1]
 	b.store.paused = true
 	b.services.Confuse("radarr PUT")
@@ -91,7 +91,7 @@ func TestTagUnclear(t *testing.T) {
 // The tag doesn't change what a rule matches, which would start the grace period
 // again.
 func TestTagIsNoCondition(t *testing.T) {
-	b := newBench(t, plenty, "steps=tag_while_waiting:leaving,delete", "still_seeding=ignore")
+	b := newBench(t, plenty, "steps=tag_while_waiting,delete", "still_seeding=ignore")
 	b.loader.rules = b.loader.rules[:1]
 	b.store.paused = true
 	rule := &b.loader.rules[0]
@@ -109,7 +109,7 @@ func TestTagIsNoCondition(t *testing.T) {
 	}
 	for _, title := range b.loader.State().Snapshot.Titles {
 		for _, item := range title.Managed {
-			if slices.Contains(item.Tags, "leaving") || (item.Manager == "radarr/main" && item.ID == 1 && !slices.Equal(item.Tags, []string{"keep"})) {
+			if slices.Contains(item.Tags, "leavarr-movies") || (item.Manager == "radarr/main" && item.ID == 1 && !slices.Equal(item.Tags, []string{"keep"})) {
 				t.Errorf("tags of %s = %v", item.Title, item.Tags)
 			}
 		}

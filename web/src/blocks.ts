@@ -146,7 +146,7 @@ export const stepLabels: Record<string, { label: string; value?: string }> = {
     label: "Show in the collection",
     value: "Name of the collection",
   },
-  tag_while_waiting: { label: "Add the tag while it waits", value: "Tag" },
+  tag_while_waiting: { label: "Add a tag with the name of this rule" },
   show_time_left: { label: "Show the time left on the poster" },
   delete: { label: "Delete it with its files" },
   remove_from_seerr: { label: "Remove it from Seerr" },
@@ -650,10 +650,14 @@ export function needs(draft: Draft, taken: string[], blocks: Blocks): Need[] {
     "The rest of a step",
   );
   need(
-    has("add_tag", "tag_while_waiting").some(({ value }) =>
-      /[^a-z0-9-]/.test(value.trim()),
-    ),
+    has("add_tag").some(({ value }) => /[^a-z0-9-]/.test(value.trim())),
     "A tag with only lowercase letters, numbers and -",
+  );
+  need(
+    has("tag_while_waiting").length > 0 &&
+      name !== "" &&
+      !/[a-z0-9]/i.test(name.normalize("NFD")),
+    "A name with letters from a to z or numbers, which the tag gets",
   );
   need(
     new Set(has("set_quality_profile").map(({ value }) => value.trim())).size >

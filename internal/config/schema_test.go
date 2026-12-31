@@ -143,7 +143,7 @@ time_left_icon: { servers: [plex/main], show_before: 30d, position: top_left, te
 		"manager of seasons":      replaced("for: movies", "for: seasons"),
 		"step for seasons":        parts("seasons", "[remove_from_seerr]", "{ field: newer_seasons, is: more_than, value: 0 }"),
 		"tag for seasons":         parts("seasons", "[{ add_tag: old }]", "{ field: newer_seasons, is: more_than, value: 0 }"),
-		"waiting tag for seasons": parts("seasons", "[{ tag_while_waiting: leaving }]", "{ field: newer_seasons, is: more_than, value: 0 }"),
+		"waiting tag for seasons": parts("seasons", "[tag_while_waiting]", "{ field: newer_seasons, is: more_than, value: 0 }"),
 		"icon for episodes":       parts("episodes", "[show_time_left]", "{ field: newer_episodes, is: more_than, value: 0 }"),
 		"field for seasons":       parts("seasons", "[delete]", "{ field: newer_episodes, is: more_than, value: 0 }"),
 		"field for episodes":      parts("episodes", "[delete]", "{ field: watched_every_episode, is: empty }"),

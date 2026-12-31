@@ -67,7 +67,7 @@ var stepHelp = map[string]string{
 	SetProfile:      "Change its quality profile in Sonarr or Radarr.",
 	AddTag:          "Add a tag in Sonarr or Radarr.",
 	AddToCollection: "Show it in this collection while it waits.",
-	TagWhileWaiting: "Give it this tag in Sonarr or Radarr while it waits. Conditions don't see the tag.",
+	TagWhileWaiting: "Give it a tag with the name of the rule in Sonarr or Radarr while it waits, such as leavarr-old-movies. Conditions don't see the tag.",
 	ShowTimeLeft:    "Show on its poster when it leaves. Needs time_left_icon.",
 }
 
@@ -159,9 +159,7 @@ func ruleSchema() Schema {
 		}
 		valued[step] = TextSchema(stepHelp[step])
 	}
-	for _, step := range []string{AddTag, TagWhileWaiting} {
-		valued[step] = PatternSchema(tagPattern.String(), "A tag may only have lowercase letters, numbers and -.", stepHelp[step])
-	}
+	valued[AddTag] = PatternSchema(tagPattern.String(), "A tag may only have lowercase letters, numbers and -.", stepHelp[AddTag])
 	step := ObjectSchema("A step with a value.", valued)
 	step["minProperties"], step["maxProperties"] = 1, 1
 

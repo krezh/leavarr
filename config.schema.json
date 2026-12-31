@@ -2309,12 +2309,14 @@
                   "delete",
                   "remove_from_seerr",
                   "add_import_exclusion",
+                  "tag_while_waiting",
                   "show_time_left"
                 ],
                 "enumDescriptions": [
                   "Delete it from Sonarr or Radarr together with its files.",
                   "Remove it from Seerr, so it can be requested again.",
                   "Keep import lists from adding it again.",
+                  "Give it a tag with the name of the rule in Sonarr or Radarr while it waits, such as leavarr-old-movies. Conditions don't see the tag.",
                   "Show on its poster when it leaves. Needs time_left_icon."
                 ],
                 "type": "string"
@@ -2339,12 +2341,6 @@
                   "set_quality_profile": {
                     "description": "Change its quality profile in Sonarr or Radarr.",
                     "minLength": 1,
-                    "type": "string"
-                  },
-                  "tag_while_waiting": {
-                    "description": "Give it this tag in Sonarr or Radarr while it waits. Conditions don't see the tag.",
-                    "pattern": "^[a-z0-9-]+$",
-                    "patternErrorMessage": "A tag may only have lowercase letters, numbers and -.",
                     "type": "string"
                   }
                 },

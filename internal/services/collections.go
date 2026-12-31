@@ -58,8 +58,8 @@ func (r *Remover) collect(ctx context.Context, state State, now time.Time) ([]st
 		}
 		for i := range r.loader.rules {
 			rule := &r.loader.rules[i]
-			names, tags := rule.Collections(), rule.WaitingTags()
-			if len(names)+len(tags) == 0 {
+			names, tag := rule.Collections(), rule.WaitingTag()
+			if len(names) == 0 && tag == "" {
 				continue
 			}
 			match, ok := rule.Check(title, state.Snapshot, now)
@@ -71,14 +71,12 @@ func (r *Remover) collect(ctx context.Context, state State, now time.Time) ([]st
 					want[media.Collected{Server: item.Server, Collection: name, Item: item.ID}] = true
 				}
 			}
-			if len(tags) == 0 {
+			if tag == "" {
 				continue
 			}
 			// If a part of it stays, the tag would be wrong for that.
 			if plan := rule.Plan(title, state.Snapshot, now); plan != nil && plan.Managed != nil && plan.Whole {
-				for _, tag := range tags {
-					want[media.Collected{Server: plan.Managed.Manager, Collection: tag, Item: strconv.Itoa(plan.Managed.ID)}] = true
-				}
+				want[media.Collected{Server: plan.Managed.Manager, Collection: tag, Item: strconv.Itoa(plan.Managed.ID)}] = true
 			}
 		}
 	}

@@ -540,7 +540,7 @@ func (l *Loader) fetch(ctx context.Context, parts []*part) map[int]error {
 func splitTags(managed []media.ManagedItem, list []rules.Rule) {
 	waiting := map[string]bool{}
 	for i := range list {
-		for _, tag := range list[i].WaitingTags() {
+		if tag := list[i].WaitingTag(); tag != "" {
 			waiting[tag] = true
 		}
 	}

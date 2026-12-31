@@ -5,8 +5,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v4"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/krezh/leavarr/internal/media"
 )
@@ -19,7 +21,7 @@ const (
 )
 
 // The steps that need a value, with an example of it.
-var valuedSteps = map[string]string{SetProfile: "HD", AddTag: "leavarr", AddToCollection: "Leaving soon", TagWhileWaiting: "leaving"}
+var valuedSteps = map[string]string{SetProfile: "HD", AddTag: "leavarr", AddToCollection: "Leaving soon"}
 
 var steps = []string{Delete, RemoveFromSeerr, AddExclusion, SetProfile, AddTag, AddToCollection, TagWhileWaiting, ShowTimeLeft}
 
@@ -80,9 +82,28 @@ func (r *Rule) valuesOf(step string) []string {
 // Collections returns the collections that have the titles while they wait.
 func (r *Rule) Collections() []string { return r.valuesOf(AddToCollection) }
 
-// WaitingTags returns the tags that the titles have in Sonarr or Radarr while
-// they wait.
-func (r *Rule) WaitingTags() []string { return r.valuesOf(TagWhileWaiting) }
+// WaitingTag returns the tag that the titles have in Sonarr or Radarr while they
+// wait, such as leavarr-old-movies for the rule "Old movies". It is empty if they
+// don't get one.
+func (r *Rule) WaitingTag() string {
+	if name := tagName(r.Name); name != "" && r.has(TagWhileWaiting) {
+		return "leavarr-" + name
+	}
+	return ""
+}
+
+// tagName returns what a tag can have of a name. Accents are left out.
+func tagName(name string) string {
+	var plain strings.Builder
+	for _, char := range norm.NFD.String(strings.ToLower(name)) {
+		if !unicode.Is(unicode.Mn, char) {
+			plain.WriteRune(char)
+		}
+	}
+	return strings.Join(strings.FieldsFunc(plain.String(), func(char rune) bool {
+		return (char < 'a' || char > 'z') && (char < '0' || char > '9')
+	}), "-")
+}
 
 // ShowsTimeLeft reports whether posters show when the titles leave.
 func (r *Rule) ShowsTimeLeft() bool { return r.has(ShowTimeLeft) }
@@ -110,8 +131,10 @@ func (r *Rule) validateSteps() []string {
 			add(fmt.Sprintf("the step %s needs a value, such as { %s: %s }", step.Name, step.Name, example))
 		case !valued && step.Value != "":
 			add(fmt.Sprintf("the step %s takes no value", step.Name))
-		case (step.Name == AddTag || step.Name == TagWhileWaiting) && !tagPattern.MatchString(step.Value):
-			add("the step " + step.Name + " may only have lowercase letters, numbers and -")
+		case step.Name == AddTag && !tagPattern.MatchString(step.Value):
+			add("the step add_tag may only have lowercase letters, numbers and -")
+		case step.Name == TagWhileWaiting && r.Name != "" && r.WaitingTag() == "":
+			add("the step tag_while_waiting makes a tag from the name of the rule, which needs letters from a to z or numbers for that")
 		}
 	}
 	if len(r.valuesOf(SetProfile)) > 1 {
@@ -135,7 +158,7 @@ func (r *Rule) steps() (before, after []Step) {
 			continue
 		}
 		if step.Name == TagWhileWaiting {
-			before = append(before, Step{step.Name, tagText(step.Value, manager)})
+			before = append(before, Step{step.Name, tagText(r.WaitingTag(), manager)})
 			continue
 		}
 		if step.Name == ShowTimeLeft {

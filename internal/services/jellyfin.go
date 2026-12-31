@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -165,10 +166,8 @@ func (c *client) jellyfinItems(ctx context.Context, query url.Values, each func(
 	query.Set("sortOrder", "Ascending")
 	query.Set("collapseBoxSetItems", "false")
 	query.Set("limit", strconv.Itoa(libraryPage))
-	list, err := pages[jellyfinItem]{
-		size: libraryPage,
-		id:   func(item *jellyfinItem) string { return plainID(item.ID) },
-		fetch: func(start int) ([]jellyfinItem, int, error) {
+	fetch := func(query url.Values) func(start int) ([]jellyfinItem, int, error) {
+		return func(start int) ([]jellyfinItem, int, error) {
 			var page struct {
 				TotalRecordCount int
 				Items            []jellyfinItem
@@ -176,7 +175,16 @@ func (c *client) jellyfinItems(ctx context.Context, query url.Values, each func(
 			query.Set("startIndex", strconv.Itoa(start))
 			err := c.get(ctx, "/Items", query, &page)
 			return page.Items, page.TotalRecordCount, err
-		},
+		}
+	}
+	// The details of the files are most of what Jellyfin sends.
+	onlyIDs := maps.Clone(query)
+	onlyIDs.Del("fields")
+	list, err := pages[jellyfinItem]{
+		size:     libraryPage,
+		id:       func(item *jellyfinItem) string { return plainID(item.ID) },
+		fetch:    fetch(query),
+		fetchIDs: fetch(onlyIDs),
 	}.all(ctx, listPause)
 	if err != nil {
 		return err

@@ -25,6 +25,9 @@ type pages[T any] struct {
 	// fetch returns the page that starts at an index, and how many entries there
 	// are in all pages, or -1 if the service doesn't say that.
 	fetch func(start int) (page []T, total int, err error)
+	// fetchIDs is a faster fetch of entries that only need their ID, to see if
+	// the list is still the same. Without it, fetch does that.
+	fetchIDs func(start int) (page []T, total int, err error)
 	// id identifies an entry. Empty means that it has none.
 	id func(entry *T) string
 	// size is how many entries a full page has.
@@ -37,18 +40,28 @@ type pages[T any] struct {
 func (p pages[T]) all(ctx context.Context, pause time.Duration) ([]T, error) {
 	same := func(a, b T) bool { return p.id(&a) == p.id(&b) }
 	var before []T
+	beforeHasAll := false
 	for range listTries {
-		list, count, err := p.once()
+		fetch, hasAll := p.fetch, true
+		if beforeHasAll && p.fetchIDs != nil {
+			fetch, hasAll = p.fetchIDs, false
+		}
+		list, count, err := p.once(fetch)
 		switch {
-		case err == nil && (count == 1 || (before != nil && slices.EqualFunc(before, list, same))):
+		case err == nil && hasAll && count == 1:
 			return list, nil
+		case err == nil && before != nil && slices.EqualFunc(before, list, same):
+			if hasAll {
+				return list, nil
+			}
+			return before, nil
 		case err == nil && before == nil:
-			before = list
+			before, beforeHasAll = list, hasAll
 			continue
 		case err == nil:
-			before = list
+			before, beforeHasAll = list, hasAll
 		case errors.Is(err, errListChanged):
-			before = nil
+			before, beforeHasAll = nil, false
 		default:
 			return nil, err
 		}
@@ -64,11 +77,11 @@ func (p pages[T]) all(ctx context.Context, pause time.Duration) ([]T, error) {
 // once reads the list one time, and returns how many pages it had. Every page
 // starts with the last entry of the page before it. If that is another one,
 // entries moved between the pages.
-func (p pages[T]) once() (list []T, count int, err error) {
+func (p pages[T]) once(fetch func(start int) ([]T, int, error)) (list []T, count int, err error) {
 	seen, known := map[string]bool{}, 0
 	for {
 		count++
-		page, total, err := p.fetch(max(len(list)-1, 0))
+		page, total, err := fetch(max(len(list)-1, 0))
 		if err != nil {
 			return nil, count, err
 		}
